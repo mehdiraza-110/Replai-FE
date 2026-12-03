@@ -1,6 +1,7 @@
 import {
   Bell,
   BookText,
+  GraduationCap,
   Cable,
   ListTree,
   MailCheck,
@@ -125,6 +126,7 @@ export const adminNav: NavGroup = {
 };
 
 export const footerNav: NavItem[] = [
+  { to: "tutorial", label: "Tutorial", icon: GraduationCap },
   { to: "whats-new", label: "What's New", icon: Newspaper },
   { to: "docs", label: "Help Center", icon: CircleHelp },
   { to: "settings/profile", label: "Settings", icon: SettingsIcon, match: "settings" },

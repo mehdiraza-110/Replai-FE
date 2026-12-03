@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { Button, Modal } from "../ui";
+import { useTutorial } from "../tutorial/TutorialProvider";
 import { APP_VERSION, hasSeenCurrent, markSeenCurrent, RELEASE_NOTES, setWhatsNewOpen, useWhatsNewOpen } from "./whatsNew";
 
 /** Opens by itself once per new release; the sidebar's version label reopens it any time. */
@@ -8,7 +9,9 @@ export function WhatsNewDialog() {
   const open = useWhatsNewOpen();
   const { user } = useAuth();
   const userId = user?.id;
-  useEffect(() => { if (userId != null && !hasSeenCurrent(userId)) setWhatsNewOpen(true); }, [userId]);
+  // A new person gets the welcome tutorial first; the release notes wait until it is done.
+  const { blocking } = useTutorial();
+  useEffect(() => { if (userId != null && !blocking && !hasSeenCurrent(userId)) setWhatsNewOpen(true); }, [userId, blocking]);
   const close = () => { markSeenCurrent(userId); setWhatsNewOpen(false); };
 
   return (
