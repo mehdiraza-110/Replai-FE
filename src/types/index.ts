@@ -493,6 +493,8 @@ export interface AuthUser {
   is_super_admin?: boolean;
   workspaces?: WorkspaceSummary[];
   active_workspace_id?: number | null;
+  /** False until the person has finished or left the welcome tutorial. Absent on sessions saved before it existed. */
+  tutorial_seen?: boolean;
 }
 
 export interface ProfileUpdatePayload {

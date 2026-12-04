@@ -389,6 +389,11 @@ export const authService = {
 
     return response.data;
   },
+
+  /** Records that the welcome tutorial was finished or left, so it does not open by itself again. */
+  async markTutorialSeen() {
+    await apiRequest<{ tutorial_seen: boolean }>("/api/v1/users/tutorial/seen", { method: "POST" });
+  },
 };
 
 export const workspaceService = {

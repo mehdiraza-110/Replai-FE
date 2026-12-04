@@ -43,6 +43,8 @@ interface AuthContextValue {
   trialModalOpen: boolean;
   openTrialModal: () => void;
   closeTrialModal: () => void;
+  /** Records on the account that the welcome tutorial was finished or left, so it does not open again by itself. */
+  markTutorialSeen: () => Promise<void>;
 }
 
 const STORAGE_KEY = "replai.auth";
@@ -365,6 +367,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSignInNoticePending(false);
   }, []);
 
+  // Optimistic: the tutorial closes at once; if the request fails it is only offered once more next session.
+  const markTutorialSeen = useCallback(async () => {
+    setSession((current) => {
+      if (!current) return current;
+      const nextSession = { ...current, user: { ...current.user, tutorial_seen: true } };
+      storeSession(nextSession);
+      return nextSession;
+    });
+    await authService.markTutorialSeen().catch(() => undefined);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -389,8 +402,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       trialModalOpen,
       openTrialModal,
       closeTrialModal,
+      markTutorialSeen,
     }),
-    [activeWorkspace, closeTrialModal, createWorkspace, isTrialEnded, openTrialModal, plan, refreshPlan, trialModalOpen, isReady, login, logout, refreshUser, register, resendLoginOtp, session, switchWorkspace, updateUser, user, verifyLoginOtp, workspaceEpoch],
+    [activeWorkspace, closeTrialModal, markTutorialSeen, createWorkspace, isTrialEnded, openTrialModal, plan, refreshPlan, trialModalOpen, isReady, login, logout, refreshUser, register, resendLoginOtp, session, switchWorkspace, updateUser, user, verifyLoginOtp, workspaceEpoch],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
