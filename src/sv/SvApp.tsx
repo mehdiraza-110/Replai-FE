@@ -31,6 +31,7 @@ import { MyTickets } from "./pages/support/MyTickets";
 import { TicketDashboard } from "./pages/support/TicketDashboard";
 import { ReleaseList, WhatsNewDialog } from "./feedback/WhatsNewDialog";
 import { FeedbackWidget } from "./feedback/FeedbackWidget";
+import { SupportAgentWidget } from "./feedback/SupportAgentWidget";
 import { TutorialProvider } from "./tutorial/TutorialProvider";
 import { TutorialPage } from "./pages/tutorial/TutorialPage";
 import { ToastHost } from "./feedback/toast";
@@ -172,6 +173,7 @@ function PersistentLayer() {
       <TutorialProvider>
         <Outlet />
         <FeedbackWidget />
+        <SupportAgentWidget />
         <ToastHost />
         <WhatsNewDialog />
       </TutorialProvider>

@@ -74,6 +74,14 @@ async function postAudio(path: string, method: "PUT" | "POST", audio: Blob) {
   return (json?.data ?? {}) as { text?: string; skipped?: boolean };
 }
 
+export interface SupportChatMessage { role: "user" | "assistant"; content: string }
+export interface SupportChatReply { reply: string; ticket: { id: string; ticketNumber: number } | null }
+
+export const supportAgentApi = {
+  config: () => call<{ available: boolean }>("GET", "/support-agent/config"),
+  chat: (input: { messages: SupportChatMessage[]; topic?: string; pageUrl?: string; escalate?: boolean }) => call<SupportChatReply>("POST", "/support-agent/chat", input),
+};
+
 export const feedbackApi = {
   config: () => call<WidgetConfig>("GET", "/feedback/config"),
   create: (input: { issueName: string; description: string; pageUrl?: string; durationSeconds?: number }) => call<{ feedback: Ticket }>("POST", "/feedback", input).then((d) => d.feedback),
