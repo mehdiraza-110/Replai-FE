@@ -13,6 +13,12 @@ import { Badge, Button, Card, Checkbox, Field, Menu } from "../../ui";
 import { DAYS, errorText, MERGE_VARIABLES } from "./shared";
 
 interface StepDraft { key: number; delayDays: number; body: string }
+/** What is autosaved. Keys are merged server-side, so only the ones that changed are sent. */
+interface Draft {
+  name: string; leadMode: "upload" | "library"; parsed: LeadFileParseResult | null; listIds: number[];
+  seqMode: "ai" | "own"; audience: string; generated: boolean; subject: string; body: string; followUps: StepDraft[];
+  chosenBoxes: number[]; days: string[]; windowStart: string; windowEnd: string; timezone: string; launch: boolean;
+}
 
 /** Must match the server (routes/v1/campaign.routes.js) and the proxy in front of it. */
 const LEAD_FILE_MAX_MB = 25;
@@ -63,21 +69,80 @@ export function NewCampaign() {
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const [launch, setLaunch] = useState(true);
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    // The workspace's default sending schedule (Settings > Cold Email Agent), when someone has set one.
-    settingsApi.workspace().then((w) => {
-      if (!w.coldEmailConfigured) return;
-      const sch = w.coldEmail.schedule;
-      setDays(sch.days); setWindowStart(sch.from); setWindowEnd(sch.to); setTimezone(sch.timezone);
-    }).catch(() => undefined);
-  }, []);
+  // Autosave: the whole wizard is kept on the server as a draft, so closing the tab (or another device) resumes here.
+  const [draftReady, setDraftReady] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const saved = useRef<Record<string, string>>({});
+  const urlStep = useRef(params.get("step"));
 
   useEffect(() => {
-    leadLibraryService.listLists({ limit: 100 }).then((page) => setLists(page.items)).catch(() => undefined);
-    mailboxService.list({ page: 1, limit: 100 }).then((page) => { setMailboxes(page.items); setChosenBoxes(new Set(page.items.filter((m) => m.status === "Active").map((m) => m.id))); }).catch(() => undefined);
-  }, []);
+    let cancelled = false;
+    (async () => {
+      const [ws, page, boxes, draft] = await Promise.all([
+        settingsApi.workspace().catch(() => null),
+        leadLibraryService.listLists({ limit: 100 }).catch(() => null),
+        mailboxService.list({ page: 1, limit: 100 }).catch(() => null),
+        campaignService.getDraft().catch(() => null),
+      ]);
+      if (cancelled) return;
+      // Defaults first (workspace schedule, every active mailbox), then whatever the draft remembers on top.
+      if (ws?.coldEmailConfigured) {
+        const sch = ws.coldEmail.schedule;
+        setDays(sch.days); setWindowStart(sch.from); setWindowEnd(sch.to); setTimezone(sch.timezone);
+      }
+      if (page) setLists(page.items);
+      if (boxes) { setMailboxes(boxes.items); setChosenBoxes(new Set(boxes.items.filter((m) => m.status === "Active").map((m) => m.id))); }
+      const d = (draft?.data ?? null) as Partial<Draft> | null;
+      if (d) {
+        if (typeof d.name === "string") setName(d.name);
+        if (d.leadMode === "upload" || d.leadMode === "library") setLeadMode(d.leadMode);
+        if (d.parsed) setParsed(d.parsed);
+        if (Array.isArray(d.listIds)) setListIds(new Set(d.listIds));
+        if (d.seqMode === "ai" || d.seqMode === "own") setSeqMode(d.seqMode);
+        if (typeof d.audience === "string") setAudience(d.audience);
+        if (typeof d.generated === "boolean") setGenerated(d.generated);
+        if (typeof d.subject === "string") setSubject(d.subject);
+        if (typeof d.body === "string") setBody(d.body);
+        if (Array.isArray(d.followUps)) { setFollowUps(d.followUps); setNextKey(d.followUps.reduce((m, f) => Math.max(m, f.key + 1), 0)); }
+        if (Array.isArray(d.chosenBoxes)) setChosenBoxes(new Set(d.chosenBoxes));
+        if (Array.isArray(d.days)) setDays(d.days);
+        if (typeof d.windowStart === "string") setWindowStart(d.windowStart);
+        if (typeof d.windowEnd === "string") setWindowEnd(d.windowEnd);
+        if (typeof d.timezone === "string") setTimezone(d.timezone);
+        if (typeof d.launch === "boolean") setLaunch(d.launch);
+        setEditorKey((k) => k + 1);
+        // What the server already has, so the first autosave does not re-send it (the lead list can be large).
+        for (const [k, v] of Object.entries(d)) saved.current[k] = JSON.stringify(v);
+        if (!urlStep.current && draft?.step) setParams({ step: String(draft.step) }, { replace: true });
+        setSavedAt(new Date(draft!.updatedAt));
+      }
+      setDraftReady(true);
+    })();
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const snapshot: Draft = { name, leadMode, parsed, listIds: Array.from(listIds), seqMode, audience, generated, subject, body, followUps, chosenBoxes: Array.from(chosenBoxes), days, windowStart, windowEnd, timezone, launch };
+  const pending = useRef({ snapshot, step: 1 });
+  const flush = (keepalive = false) => {
+    const { snapshot: snap, step: st } = pending.current;
+    const changed: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(snap)) {
+      const json = JSON.stringify(v ?? null);
+      if (saved.current[k] !== json) changed[k] = v ?? null;
+    }
+    if (!Object.keys(changed).length && saved.current.__step === String(st)) return;
+    // Nothing worth keeping yet: do not create an empty draft just because the page was opened.
+    if (!Object.keys(saved.current).length && !snap.name.trim() && !snap.parsed && !snap.listIds.length && !snap.subject.trim()) return;
+    const sent = { ...saved.current };
+    for (const [k, v] of Object.entries(changed)) saved.current[k] = JSON.stringify(v);
+    saved.current.__step = String(st);
+    campaignService.saveDraft({ step: st, data: changed }, { keepalive }).then(() => setSavedAt(new Date())).catch(() => { saved.current = sent; });
+  };
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
 
   const hasLeads = leadMode === "upload" ? (parsed?.validCount ?? 0) > 0 : listIds.size > 0;
   const hasSequence = subject.trim().length > 0 && body.replace(/<[^>]*>/g, "").trim().length > 0;
@@ -85,6 +150,17 @@ export function NewCampaign() {
 
   // Deep links to a later step fall back to the first incomplete one, so nothing is created from missing data.
   const step = useMemo(() => { for (let s = 1; s < requested; s += 1) if (!valid[s]) return s; return requested; }, [requested, valid[1], valid[2], valid[3]]); // eslint-disable-line react-hooks/exhaustive-deps
+  pending.current = { snapshot, step };
+  useEffect(() => {
+    if (!draftReady || creating) return undefined;
+    const t = window.setTimeout(() => flushRef.current(), 700);
+    return () => window.clearTimeout(t);
+  }); // runs after every change; the timer coalesces typing
+  useEffect(() => {
+    const onHide = () => { if (!creatingRef.current) flushRef.current(true); };
+    window.addEventListener("pagehide", onHide);
+    return () => { window.removeEventListener("pagehide", onHide); if (!creatingRef.current) flushRef.current(); };
+  }, []);
   const go = (next: number) => { setError(""); setParams({ step: String(next) }, { replace: true }); };
   // When the guard sends a deep link back, put the real step in the URL so finishing a step does not skip ahead on its own.
   useEffect(() => {
@@ -124,6 +200,13 @@ export function NewCampaign() {
     }
   }
 
+  async function discardDraft() {
+    if (!window.confirm("Discard this draft and start a new campaign?")) return;
+    creatingRef.current = true; // stop autosave from re-creating it while we leave
+    await campaignService.deleteDraft().catch(() => undefined);
+    window.location.assign(svPath("cold-email-campaign-agent/new"));
+  }
+
   function insertInSubject(key: string) {
     const input = subjectRef.current;
     const token = `{{${key}}}`;
@@ -133,6 +216,7 @@ export function NewCampaign() {
   }
 
   async function create() {
+    creatingRef.current = true;
     setCreating(true);
     setError("");
     try {
@@ -152,9 +236,11 @@ export function NewCampaign() {
         humanReviewRequired: false,
         launch,
       } as Parameters<typeof campaignService.create>[0] & { launch: boolean });
+      await campaignService.deleteDraft().catch(() => undefined);
       navigate(svPath(`cold-email-campaign-agent/${created.id}`));
     } catch (caught) {
       setError(errorText(caught));
+      creatingRef.current = false;
       setCreating(false);
     }
   }
@@ -174,6 +260,7 @@ export function NewCampaign() {
       </ol>
 
       <Card className="sv-wizard">
+        {savedAt ? <p className="sv-hint" style={{ margin: 0, display: "flex", justifyContent: "space-between", gap: 8 }}><span>Draft saved automatically · {savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span><button type="button" className="sv-link" onClick={() => void discardDraft()}>Discard draft</button></p> : null}
         {error ? <p className="sv-banner is-error" role="alert" style={{ margin: 0 }}>{error}</p> : null}
 
         {step === 1 ? (
