@@ -144,6 +144,7 @@ export interface Availability {
 export interface CalendarStatus {
   connection: { id: number; provider: string; googleEmail: string | null; status: string; createdAt: string } | null;
   googleConfigured: boolean;
+  outlookConfigured: boolean;
 }
 
 export type MeetingTypeInput = Pick<MeetingType, "name" | "campaignType" | "durationMinutes" | "calendarTitle">;
@@ -198,5 +199,6 @@ export const schedulingApi = {
   saveAvailability: (body: Pick<Availability, "timezone" | "weekly" | "bufferBeforeMin" | "bufferAfterMin">) => data(apiRequest<Availability>("/api/v1/scheduling/availability", { method: "PUT", ...json(body) })),
   calendar: () => data(apiRequest<CalendarStatus>("/api/v1/scheduling/calendar")),
   connectUrl: () => data(apiRequest<{ url: string }>("/api/v1/scheduling/calendar/google/url", post({}))),
+  connectOutlookUrl: () => data(apiRequest<{ url: string }>("/api/v1/scheduling/calendar/outlook/url", post({}))),
   disconnect: () => data(apiRequest<{ disconnected: boolean }>("/api/v1/scheduling/calendar", { method: "DELETE" })),
 };

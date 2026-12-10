@@ -490,6 +490,22 @@ export const campaignService = {
     return response.data;
   },
 
+  /** The wizard's autosaved draft for this person and workspace, or null. */
+  async getDraft() {
+    const response = await apiRequest<{ step: number; data: Record<string, unknown>; updatedAt: string } | null>("/api/v1/campaigns/draft");
+    return response.data;
+  },
+
+  /** Merges the given top-level keys into the draft (send only what changed). */
+  async saveDraft(payload: { step: number; data: Record<string, unknown> }, options: { keepalive?: boolean } = {}) {
+    const response = await apiRequest<{ updatedAt: string }>("/api/v1/campaigns/draft", { method: "PUT", body: JSON.stringify(payload), keepalive: options.keepalive });
+    return response.data;
+  },
+
+  async deleteDraft() {
+    await apiRequest<{ deleted: boolean }>("/api/v1/campaigns/draft", { method: "DELETE" });
+  },
+
   async create(payload: CampaignCreatePayload) {
     const response = await apiRequest<MailerCampaign>("/api/v1/campaigns", {
       method: "POST",
@@ -1146,6 +1162,25 @@ export interface GhlConnection {
   lastSync: string | null;
   lastError: string | null;
   updatedAt: string | null;
+  authType?: "private_key" | "oauth";
+  companyId?: string;
+  useServerKey?: boolean;
+  serverKeyAvailable?: boolean;
+  pushPositiveLeads?: boolean;
+  targetLocations?: GhlLocation[];
+}
+
+export interface GhlLocation {
+  id: string;
+  name: string;
+  selected?: boolean;
+}
+
+export interface GhlAgencyPayload {
+  apiKey?: string;
+  companyId?: string;
+  locationId?: string;
+  useServerKey?: boolean;
 }
 
 export interface GhlConnectionPayload {
@@ -1174,6 +1209,24 @@ export const ghlService = {
       method: "PUT",
       body: JSON.stringify(payload),
     });
+
+    return response.data;
+  },
+
+  async saveAgency(payload: GhlAgencyPayload) {
+    const response = await apiRequest<GhlConnection>("/api/v1/ghl/agency", { method: "PUT", body: JSON.stringify(payload) });
+
+    return response.data;
+  },
+
+  async listLocations() {
+    const response = await apiRequest<GhlLocation[]>("/api/v1/ghl/locations");
+
+    return response.data;
+  },
+
+  async setTargets(payload: { locationIds: string[]; pushPositiveLeads?: boolean }) {
+    const response = await apiRequest<GhlConnection>("/api/v1/ghl/targets", { method: "PUT", body: JSON.stringify(payload) });
 
     return response.data;
   },

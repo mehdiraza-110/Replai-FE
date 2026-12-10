@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { ArrowRight, CheckCircle2, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, TestTube2 } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { ghlService, plusVibeService } from "../../../services/api";
-import type { GhlConnection, PlusVibeConnection } from "../../../services/api";
+import type { GhlConnection, GhlLocation, PlusVibeConnection } from "../../../services/api";
 import { useSvTitle } from "../../layout/chrome";
 import { Badge, type BadgeTone, Button, Card, Field, Modal, PageHeader, Skeleton } from "../../ui";
 import { Banner, errorText } from "../crm/shared";
@@ -88,13 +88,13 @@ export function Integrations() {
 
         <section className="sv-set-card">
           <div className="sv-tools-head">
-            <div className="sv-tools-title"><img className="sv-tools-logo" src="/ghl_logo.png" alt="" /><div><h2>GoHighLevel</h2><p>Sends every AI-approved or auto-sent lead reply into GHL Conversations.</p></div></div>
+            <div className="sv-tools-title"><img className="sv-tools-logo" src="/ghl_logo.png" alt="" /><div><h2>GoHighLevel</h2><p>Sends positive leads to the GHL sub-accounts you choose, and logs AI replies to Conversations.</p></div></div>
             <Badge tone={STATUS_TONE[ghl?.connectionStatus ?? "Disconnected"]}>{ghl?.connectionStatus ?? "Disconnected"}</Badge>
           </div>
           <div className="sv-tools-split">
             {ghlLoading ? <div className="sv-skel-stack" role="status" aria-label="Loading" style={{ flex: 1 }}><Skeleton width="40%" /><Skeleton width="55%" /><Skeleton width="45%" /></div> : (
               <div className="sv-tools-metrics">
-                <Metric label="Location" value={ghl?.locationName || ghl?.locationId || "Not configured"} />
+                <Metric label="Sends leads to" value={ghl?.targetLocations?.length ? `${ghl.targetLocations.length} sub-account${ghl.targetLocations.length === 1 ? "" : "s"}` : (ghl?.locationName || ghl?.locationId || "Not configured")} />
                 <Metric label="API status" value={ghl?.apiStatus || "Not configured"} />
                 <Metric label="Leads synced" value={String(ghl?.syncedLeads ?? 0)} />
               </div>
@@ -261,27 +261,71 @@ function PlusVibeModal({ connection, onClose, onSaved }: { connection: PlusVibeC
 
 function GhlModal({ connection, onClose, onSaved }: { connection: GhlConnection | null; onClose: () => void; onSaved: (c: GhlConnection, message?: string) => void }) {
   const [apiKey, setApiKey] = useState("");
+  const [companyId, setCompanyId] = useState(connection?.companyId || "");
   const [locationId, setLocationId] = useState(connection?.locationId || "");
-  const [locationName, setLocationName] = useState(connection?.locationName || "");
-  const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const [useServerKey, setUseServerKey] = useState(Boolean(connection?.useServerKey));
+  const [locations, setLocations] = useState<GhlLocation[]>([]);
+  const [picked, setPicked] = useState<Set<string>>(new Set((connection?.targetLocations || []).map((l) => l.id)));
+  const [pushLeads, setPushLeads] = useState(connection?.pushPositiveLeads !== false);
+  const [busy, setBusy] = useState<"" | "save" | "test" | "load">("");
   const [error, setError] = useState("");
-  const hasKey = Boolean(apiKey) || Boolean(connection?.apiKeyConfigured);
+  const hasKey = Boolean(apiKey) || Boolean(connection?.apiKeyConfigured) || useServerKey;
 
+  async function load() {
+    setBusy("load"); setError("");
+    try {
+      onSaved(await ghlService.saveAgency({ apiKey, companyId, locationId, useServerKey }));
+      setApiKey("");
+      setLocations(await ghlService.listLocations());
+    } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
+  }
+  useEffect(() => {
+    if (!connection?.id || !connection.apiKeyConfigured) return;
+    ghlService.listLocations().then(setLocations).catch(() => undefined);
+  }, [connection?.id, connection?.apiKeyConfigured]);
+
+  function toggle(id: string) {
+    setPicked((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
   async function save() {
     setBusy("save"); setError("");
-    try { onSaved(await ghlService.saveConnection({ apiKey, locationId, locationName }), "GHL connection saved."); onClose(); }
+    try { onSaved(await ghlService.setTargets({ locationIds: [...picked], pushPositiveLeads: pushLeads }), "GHL lead destinations saved."); onClose(); }
     catch (e) { setError(errorText(e)); setBusy(""); }
   }
   async function test() {
     setBusy("test"); setError("");
-    try { onSaved(await ghlService.testConnection({ apiKey, locationId }), "GHL connection tested."); } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
+    try { onSaved(await ghlService.testConnection({}), "GHL connection tested."); } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   }
   return (
-    <ConnectionModal title="GHL connection" subtitle="Connect a GoHighLevel location to log AI-sent lead replies as conversations." canTest={hasKey && Boolean(locationId)} canSave={hasKey && Boolean(locationId)} saveLabel="Save GHL" busy={busy} error={error} onTest={() => void test()} onSave={() => void save()} onClose={onClose}>
-      <Field label="Private integration token" htmlFor="ghl-key"><input id="ghl-key" className="sv-input" type="password" autoComplete="off" placeholder={connection?.apiKeyConfigured ? "Leave blank to keep the existing key" : "Paste your GHL API key"} value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></Field>
-      <Field label="Location ID" htmlFor="ghl-loc"><input id="ghl-loc" className="sv-input" placeholder="ve9EPM428h8vShlRW1KT" value={locationId} onChange={(e) => setLocationId(e.target.value)} /></Field>
-      <Field label="Location name" htmlFor="ghl-name"><input id="ghl-name" className="sv-input" placeholder="PLWH Sales" value={locationName} onChange={(e) => setLocationName(e.target.value)} /></Field>
-      <div className="sv-tools-box is-full"><b>What this connects</b><p className="sv-hint">Once a lead's AI reply is approved or auto-sent, SendVybe upserts the lead as a contact in this location and logs the reply into GHL Conversations.</p></div>
+    <ConnectionModal title="GHL connection" subtitle="Connect your GoHighLevel account and choose the sub-accounts that receive your positive leads." canTest={Boolean(connection?.id)} canSave={locations.length > 0} saveLabel="Save destinations" busy={busy === "load" ? "" : busy} error={error} onTest={() => void test()} onSave={() => void save()} onClose={onClose}>
+      {connection?.serverKeyAvailable ? (
+        <label className="sv-tools-box is-full" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input type="checkbox" checked={useServerKey} onChange={(e) => setUseServerKey(e.target.checked)} />
+          <span>Use the SendVybe-managed GHL key for this workspace</span>
+        </label>
+      ) : null}
+      {!useServerKey ? (
+        <Field label="Private integration token" htmlFor="ghl-key"><input id="ghl-key" className="sv-input" type="password" autoComplete="off" placeholder={connection?.apiKeyConfigured ? "Leave blank to keep the existing key" : "Paste your GHL private integration token"} value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></Field>
+      ) : null}
+      <Field label="Agency company ID (agency accounts)" htmlFor="ghl-company"><input id="ghl-company" className="sv-input" placeholder="Optional, e.g. 5DP4iH6HLkQsiKESj6rh" value={companyId} onChange={(e) => setCompanyId(e.target.value)} /></Field>
+      <Field label="Location ID (single sub-account key)" htmlFor="ghl-loc"><input id="ghl-loc" className="sv-input" placeholder="Only if your key belongs to one sub-account" value={locationId} onChange={(e) => setLocationId(e.target.value)} /></Field>
+      <div className="sv-tools-row"><Button onClick={() => void load()} disabled={!hasKey || busy !== ""}>{busy === "load" ? "Loading…" : "Save key & load sub-accounts"}</Button></div>
+      {locations.length ? (
+        <div className="sv-tools-box is-full">
+          <b>Send leads to</b>
+          <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 8, display: "grid", gap: 6 }}>
+            {locations.map((l) => (
+              <label key={l.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l.id)} /> <span>{l.name}</span>
+              </label>
+            ))}
+          </div>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
+            <input type="checkbox" checked={pushLeads} onChange={(e) => setPushLeads(e.target.checked)} /> <span>Send positive leads automatically</span>
+          </label>
+        </div>
+      ) : null}
+      <div className="sv-tools-box is-full"><b>What this connects</b><p className="sv-hint">When a lead replies positively, SendVybe creates or updates them as a tagged contact in each selected sub-account and adds their reply as a note. AI-approved replies are also logged to GHL Conversations for the primary location.</p></div>
     </ConnectionModal>
   );
 }
