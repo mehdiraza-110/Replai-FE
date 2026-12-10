@@ -2,7 +2,10 @@ import { apiRequest, ApiRequestError } from "../../services/api";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:3001").replace(/\/$/, "");
 
-export type TicketStatus = "pending" | "in_review" | "approved" | "rejected" | "resolved";
+export type TicketStatus = "pending" | "in_review" | "in_progress" | "approved" | "rejected" | "resolved";
+export type TicketPriority = "low" | "medium" | "high";
+export interface TicketAssignee { id: number; name: string; email: string | null }
+export interface TicketSummary { overdue: number; inProgress: number; unassigned: number; assignedToMe: number }
 
 export interface Ticket {
   id: string;
@@ -25,10 +28,16 @@ export interface Ticket {
   asanaTaskError?: string | null;
   reporter?: { id: number; name: string; email: string | null };
   workspaceName?: string;
+  priority?: TicketPriority;
+  /** ISO date-time the ticket is due by. */
+  dueAt?: string | null;
+  /** Past its due date and not resolved or rejected. */
+  overdue?: boolean;
+  assignee?: TicketAssignee | null;
 }
 export interface TicketReply { id: string; body: string; isStaff: boolean; authorName: string; createdAt: string }
 export interface WidgetConfig { maxHeight: number; maxDurationSeconds: number; transcription: boolean; recordingAvailable: boolean }
-export interface InboxPage { items: Ticket[]; total: number; page: number; pageSize: number; counts: Record<"all" | TicketStatus, number> }
+export interface InboxPage { items: Ticket[]; total: number; page: number; pageSize: number; counts: Record<"all" | TicketStatus, number>; summary: TicketSummary }
 
 export interface AsanaTarget { connectionUserId: number | null; workspaceGid: string | null; workspaceName: string | null; projectGid: string | null; projectName: string | null; assigneeGid: string | null; assigneeName: string | null }
 export interface TicketSettings { s3Prefix: string; maxHeight: number; maxDurationSeconds: number; transcription: { provider: "openai" | "internal" }; asana: AsanaTarget }
@@ -79,13 +88,18 @@ export const feedbackApi = {
   mine: () => call<{ items: Ticket[] }>("GET", "/feedback/mine").then((d) => d.items),
   mineUnread: () => call<{ count: number }>("GET", "/feedback/mine/unread").then((d) => d.count),
   staffNew: (since: string) => call<{ count: number }>("GET", `/feedback/staff/new?since=${encodeURIComponent(since)}`).then((d) => d.count),
-  inbox: (params: { status?: string; search?: string; page?: number }) => {
+  inbox: (params: { status?: string; priority?: string; assignee?: string; overdue?: boolean; search?: string; page?: number }) => {
     const q = new URLSearchParams();
     if (params.status) q.set("status", params.status);
+    if (params.priority) q.set("priority", params.priority);
+    if (params.assignee) q.set("assignee", params.assignee);
+    if (params.overdue) q.set("overdue", "1");
     if (params.search) q.set("search", params.search);
     q.set("page", String(params.page ?? 1));
     return call<InboxPage>("GET", `/feedback/inbox?${q}`);
   },
+  assignees: () => call<{ members: TicketAssignee[] }>("GET", "/feedback/assignees").then((d) => d.members),
+  triage: (id: string, input: { priority?: TicketPriority; assigneeId?: number | null; dueAt?: string | null }) => call<{ feedback: Ticket }>("PUT", `/feedback/${id}/triage`, input).then((d) => d.feedback),
   thread: (id: string) => call<{ feedback: Ticket; replies: TicketReply[] }>("GET", `/feedback/${id}/thread`),
   reply: (id: string, body: string) => call<{ reply: TicketReply }>("POST", `/feedback/${id}/replies`, { body }).then((d) => d.reply),
   setStatus: (id: string, status: TicketStatus, message?: string) => call<{ id: string; status: TicketStatus; replied: boolean }>("PUT", `/feedback/${id}/status`, { status, message }),

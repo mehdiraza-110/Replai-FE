@@ -20,7 +20,8 @@ function isActivePath(pathname: string, item: NavItem) {
 function NavRow({ item, pathname, badge }: { item: NavItem; pathname: string; badge?: number }) {
   const active = isActivePath(pathname, item);
   return (
-    <Link to={svPath(item.to)} className={`sv-nav-item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
+    // The id (`nav-<page>`) is what the welcome tutorial's tour points at.
+    <Link id={`nav-${(item.match ?? item.to).replace(/\//g, "-")}`} to={svPath(item.to)} className={`sv-nav-item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
       <item.icon className="sv-icon" aria-hidden />
       <span className="sv-nav-label">{item.label}</span>
       {badge ? <span className="sv-fb-badge" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span> : null}
@@ -181,7 +182,7 @@ export function TopBar({ sidebarCollapsed, onExpand, onSearch }: { sidebarCollap
         <span>Search</span>
         <kbd className="sv-kbd">Ctrl K</kbd>
       </button>
-      <button type="button" className="sv-askai" onClick={() => navigate(svPath(chatRoute))}>
+      <button type="button" className="sv-askai" data-tour="ask-ai" onClick={() => navigate(svPath(chatRoute))}>
         <Sparkles className="sv-icon" aria-hidden />
         Ask AI
       </button>

@@ -32,6 +32,8 @@ import { TicketDashboard } from "./pages/support/TicketDashboard";
 import { ReleaseList, WhatsNewDialog } from "./feedback/WhatsNewDialog";
 import { FeedbackWidget } from "./feedback/FeedbackWidget";
 import { SupportAgentWidget } from "./feedback/SupportAgentWidget";
+import { TutorialProvider } from "./tutorial/TutorialProvider";
+import { TutorialPage } from "./pages/tutorial/TutorialPage";
 import { ToastHost } from "./feedback/toast";
 import { GrowthPlanCreator, MarketResearcher, OfferCreator, ReportDetail } from "./pages/ai/Reports";
 import { CrmLayout, CrmTab, DashboardPage, Placeholder, SettingsPage, SettingsRedirect } from "./pages";
@@ -168,11 +170,13 @@ function SuperAdminOnly() {
 function PersistentLayer() {
   return (
     <div className="sv-root">
-      <Outlet />
-      <FeedbackWidget />
-      <SupportAgentWidget />
-      <ToastHost />
-      <WhatsNewDialog />
+      <TutorialProvider>
+        <Outlet />
+        <FeedbackWidget />
+        <SupportAgentWidget />
+        <ToastHost />
+        <WhatsNewDialog />
+      </TutorialProvider>
     </div>
   );
 }
@@ -226,6 +230,7 @@ function AppRoutes() {
         </Route>
         <Route path="sites/websites" element={<Sites />} />
         <Route path="sites/websites/:id" element={<SiteEditor />} />
+        <Route path="tutorial" element={<TutorialPage />} />
         <Route path="whats-new" element={<WhatsNewPage />} />
         <Route path="docs" element={<Placeholder title="Help Center" phase="Phase 6" />} />
       </Route>
