@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import { ApiRequestError } from "../../services/api";
 import { supportAgentApi, type SupportChatMessage } from "../api/feedback";
 import { svPath } from "../nav";
+import { useDraggableFab } from "./useDraggableFab";
 import { SUPPORT_TOPICS, type SupportIssue, type SupportTopic } from "./supportTopics";
 
 type View = "topics" | "issues" | "answer" | "solved" | "chat";
@@ -14,6 +15,7 @@ const GREETING = "Hi, I'm the AI Support Agent. Tell me what is going wrong and 
 
 /** The floating "AI Support" button and its chat drawer: guided options first, then the AI, then a ticket if it can't help. */
 export function SupportAgentWidget() {
+  const fab = useDraggableFab("sv-fab-ai-support");
   const { isAuthenticated } = useAuth();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>("topics");
@@ -81,7 +83,7 @@ export function SupportAgentWidget() {
   return (
     <>
       {!open ? (
-        <button type="button" className="sv-fb-fab sv-ai-fab" onClick={() => setOpen(true)} aria-label="Open AI Support chat">
+        <button ref={fab.ref} type="button" className="sv-fb-fab sv-ai-fab" style={fab.style} {...fab.handlers} onClick={fab.guardClick(() => setOpen(true))} aria-label="Open AI Support chat (drag to move)">
           <Sparkles className="sv-icon" aria-hidden />
           AI Support
         </button>
