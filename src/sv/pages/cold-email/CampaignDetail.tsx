@@ -385,7 +385,7 @@ function OptionsTab({ detail, onSaved }: { detail: CampaignDetailType; onSaved: 
   const [ghlLoading, setGhlLoading] = useState(false);
   const [ghlError, setGhlError] = useState("");
 
-  useEffect(() => { mailboxService.list({ page: 1, limit: 100 }).then((page) => setMailboxes(page.items)).catch(() => undefined); }, []);
+  useEffect(() => { mailboxService.listAll().then(setMailboxes).catch(() => undefined); }, []);
   useEffect(() => { ghlService.getConnection().then((c) => setGhlLocations(c.targetLocations ?? [])).catch(() => undefined); }, []);
   useEffect(() => {
     setGhlPipelines([]);

@@ -649,6 +649,14 @@ export const domainService = {
 };
 
 export const mailboxService = {
+  /** Every mailbox in the workspace. The server returns at most 100 per page. */
+  async listAll() {
+    const first = await this.list({ page: 1, limit: 100 });
+    const items = [...first.items];
+    for (let page = 2; page <= first.totalPages; page += 1) items.push(...(await this.list({ page, limit: 100 })).items);
+    return items;
+  },
+
   async list({ page = 1, limit = 10, search = "" }: { page?: number; limit?: number; search?: string } = {}) {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set("search", search);

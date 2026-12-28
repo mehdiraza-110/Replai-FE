@@ -84,7 +84,7 @@ export function NewCampaign() {
       const [ws, page, boxes, draft] = await Promise.all([
         settingsApi.workspace().catch(() => null),
         leadLibraryService.listLists({ limit: 100 }).catch(() => null),
-        mailboxService.list({ page: 1, limit: 100 }).catch(() => null),
+        mailboxService.listAll().catch(() => null),
         campaignService.getDraft().catch(() => null),
       ]);
       if (cancelled) return;
@@ -94,7 +94,7 @@ export function NewCampaign() {
         setDays(sch.days); setWindowStart(sch.from); setWindowEnd(sch.to); setTimezone(sch.timezone);
       }
       if (page) setLists(page.items);
-      if (boxes) { setMailboxes(boxes.items); setChosenBoxes(new Set(boxes.items.filter((m) => m.status === "Active").map((m) => m.id))); }
+      if (boxes) { setMailboxes(boxes); setChosenBoxes(new Set(boxes.filter((m) => m.status === "Active").map((m) => m.id))); }
       const d = (draft?.data ?? null) as Partial<Draft> | null;
       if (d) {
         if (typeof d.name === "string") setName(d.name);
