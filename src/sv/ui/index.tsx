@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
+import { Check, ChevronDown, Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { svPath } from "../nav";
 
@@ -205,6 +206,115 @@ export function Menu({
               {item.label}
             </button>
           ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  /** Muted text after the label, e.g. "(not found)". */
+  hint?: string;
+}
+
+/**
+ * A styled dropdown for choosing one value (the browser's own <select> list cannot be styled). Floats above the page so it
+ * is never clipped by a scrolling modal, flips upward near the bottom of the screen, filters as you type when the list is
+ * long, and works with the keyboard: arrows, Enter, Escape, Home/End.
+ */
+export function Select({ value, options, onChange, placeholder = "Select…", disabled, id, label, searchable }: {
+  value: string;
+  options: SelectOption[];
+  onChange: (next: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  id?: string;
+  /** Accessible name when there is no visible <label>. */
+  label?: string;
+  /** Force the search box on or off; by default it shows for lists longer than 7. */
+  searchable?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const close = () => { setOpen(false); setQuery(""); };
+  const showSearch = searchable ?? options.length > 7;
+  const shown = query.trim() ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())) : options;
+  const current = options.find((o) => o.value === value);
+
+  // The popover lives in the same wrapper, so a press outside the wrapper closes it.
+  useEffect(() => {
+    if (!open) return;
+    const down = (event: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) close(); };
+    const move = (event: Event) => { if (!listRef.current?.contains(event.target as Node)) close(); };
+    document.addEventListener("mousedown", down);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", move, true);
+    return () => { document.removeEventListener("mousedown", down); window.removeEventListener("resize", close); window.removeEventListener("scroll", move, true); };
+  }, [open]);
+
+  // Place the list under the button, or above it when there is more room there.
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return;
+    const r = triggerRef.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const up = below < 220 && above > below;
+    setPos({ left: r.left, width: Math.max(r.width, 260), maxHeight: Math.min(320, Math.max(140, up ? above : below)), ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+    setActive(Math.max(0, shown.findIndex((o) => o.value === value)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => { listRef.current?.querySelector<HTMLElement>(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, open]);
+
+  const pick = (option: SelectOption | undefined) => {
+    if (!option) return;
+    onChange(option.value);
+    close();
+    triggerRef.current?.focus();
+  };
+  const onKey = (event: React.KeyboardEvent) => {
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) { event.preventDefault(); setOpen(true); }
+      return;
+    }
+    if (event.key === "Escape") { event.preventDefault(); close(); triggerRef.current?.focus(); }
+    else if (event.key === "ArrowDown") { event.preventDefault(); setActive((i) => Math.min(shown.length - 1, i + 1)); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (event.key === "Home") { event.preventDefault(); setActive(0); }
+    else if (event.key === "End") { event.preventDefault(); setActive(shown.length - 1); }
+    else if (event.key === "Enter") { event.preventDefault(); pick(shown[active]); }
+    else if (event.key === "Tab") close();
+  };
+
+  return (
+    <div ref={wrapRef} className="sv-dd" onKeyDown={onKey}>
+      <button ref={triggerRef} id={id} type="button" className={cx("sv-dd-trigger", open && "is-open", !current && "is-empty")} aria-haspopup="listbox" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+        <span className="sv-dd-value">{current ? current.label : placeholder}</span>
+        <ChevronDown className="sv-icon sv-dd-chevron" aria-hidden />
+      </button>
+      {open && pos ? (
+        <div className="sv-dd-pop" style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}>
+          {showSearch ? (
+            <div className="sv-dd-search">
+              <Search className="sv-icon" aria-hidden />
+              <input autoFocus value={query} placeholder="Search…" aria-label="Search options" onChange={(e) => { setQuery(e.target.value); setActive(0); }} />
+            </div>
+          ) : null}
+          <div ref={listRef} className="sv-dd-list" role="listbox" aria-label={label}>
+            {shown.length === 0 ? <p className="sv-dd-empty">No matches</p> : shown.map((option, index) => (
+              <button key={option.value || "__empty"} type="button" role="option" aria-selected={option.value === value} className={cx("sv-dd-option", index === active && "is-active", option.value === value && "is-selected")} onMouseEnter={() => setActive(index)} onClick={() => pick(option)}>
+                <span className="sv-dd-label">{option.label}{option.hint ? <span className="sv-dd-hint"> {option.hint}</span> : null}</span>
+                {option.value === value ? <Check className="sv-icon" aria-hidden /> : null}
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>

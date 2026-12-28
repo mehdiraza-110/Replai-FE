@@ -2,9 +2,9 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { ArrowRight, CheckCircle2, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, TestTube2 } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { ghlService, plusVibeService } from "../../../services/api";
-import type { GhlConnection, GhlLocation, PlusVibeConnection } from "../../../services/api";
+import type { GhlConnection, GhlPipeline, GhlLocation, PlusVibeConnection } from "../../../services/api";
 import { useSvTitle } from "../../layout/chrome";
-import { Badge, type BadgeTone, Button, Card, Field, Modal, PageHeader, Skeleton } from "../../ui";
+import { Badge, type BadgeTone, Button, Card, Field, Modal, PageHeader, Select, Skeleton } from "../../ui";
 import { Banner, errorText } from "../crm/shared";
 import "./tools.css";
 
@@ -97,6 +97,17 @@ export function Integrations() {
                 <Metric label="Sends leads to" value={ghl?.targetLocations?.length ? `${ghl.targetLocations.length} sub-account${ghl.targetLocations.length === 1 ? "" : "s"}` : (ghl?.locationName || ghl?.locationId || "Not configured")} />
                 <Metric label="API status" value={ghl?.apiStatus || "Not configured"} />
                 <Metric label="Leads synced" value={String(ghl?.syncedLeads ?? 0)} />
+                <div style={{ gridColumn: "1 / -1" }}>
+                  {ghl?.targetLocations?.length ? (
+                    <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+                      {ghl.targetLocations.map((l) => (
+                        <li key={l.id} className="sv-hint">
+                          <b>{l.name}</b>: {l.pipelineName && l.stageName ? `${l.pipelineName} → ${l.stageName}` : "contact only (no pipeline chosen)"}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : ghl?.id ? <p className="sv-hint" style={{ margin: 0 }}>No destination chosen yet. Open Manage GHL, tick a sub-account, then pick its pipeline and stage.</p> : null}
+                </div>
               </div>
             )}
             <div className="sv-tools-box">
@@ -264,32 +275,67 @@ function GhlModal({ connection, onClose, onSaved }: { connection: GhlConnection 
   const [companyId, setCompanyId] = useState(connection?.companyId || "");
   const [locationId, setLocationId] = useState(connection?.locationId || "");
   const [useServerKey, setUseServerKey] = useState(Boolean(connection?.useServerKey));
+  // Agency: one key lists every sub-account. Single sub-account: the key belongs to one location. New connections default to agency.
+  const [mode, setMode] = useState<"agency" | "location">(connection?.locationId && !connection?.companyId && !connection?.useServerKey ? "location" : "agency");
   const [locations, setLocations] = useState<GhlLocation[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set((connection?.targetLocations || []).map((l) => l.id)));
   const [pushLeads, setPushLeads] = useState(connection?.pushPositiveLeads !== false);
+  // Opportunity destination per sub-account: pipeline + stage, chosen from what GHL returns for that location.
+  const [dest, setDest] = useState<Record<string, { pipelineId: string; stageId: string }>>(() => Object.fromEntries((connection?.targetLocations || []).filter((l) => l.pipelineId && l.stageId).map((l) => [l.id, { pipelineId: l.pipelineId!, stageId: l.stageId! }])));
+  const [pipelines, setPipelines] = useState<Record<string, GhlPipeline[] | "loading" | { error: string }>>({});
+  // Sub-accounts whose own token is saved. The agency token can list sub-accounts but cannot read their pipelines.
+  const [tokenSaved, setTokenSaved] = useState<Set<string>>(new Set((connection?.targetLocations || []).filter((l) => l.tokenConfigured).map((l) => l.id)));
   const [busy, setBusy] = useState<"" | "save" | "test" | "load">("");
   const [error, setError] = useState("");
   const hasKey = Boolean(apiKey) || Boolean(connection?.apiKeyConfigured) || useServerKey;
+  const needsCompany = mode === "agency" && !companyId.trim() && !useServerKey;
 
   async function load() {
     setBusy("load"); setError("");
     try {
-      onSaved(await ghlService.saveAgency({ apiKey, companyId, locationId, useServerKey }));
+      onSaved(await ghlService.saveAgency({ mode, apiKey, companyId: mode === "agency" ? companyId : "", locationId: mode === "location" ? locationId : "", useServerKey }));
       setApiKey("");
-      setLocations(await ghlService.listLocations());
+      const list = await ghlService.listLocations();
+      setLocations(list);
+      setTokenSaved((prev) => new Set([...prev, ...list.filter((l) => l.tokenConfigured).map((l) => l.id)]));
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   }
   useEffect(() => {
     if (!connection?.id || !connection.apiKeyConfigured) return;
-    ghlService.listLocations().then(setLocations).catch(() => undefined);
+    ghlService.listLocations().then((list) => { setLocations(list); setTokenSaved((prev) => new Set([...prev, ...list.filter((l) => l.tokenConfigured).map((l) => l.id)])); }).catch(() => undefined);
   }, [connection?.id, connection?.apiKeyConfigured]);
+  // A key that belongs to one sub-account has only one possible destination, so tick it for them.
+  useEffect(() => {
+    if (locations.length === 1 && picked.size === 0) setPicked(new Set([locations[0].id]));
+    // Only when the list first arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locations]);
+
+  // Whenever a sub-account is ticked, read its pipelines and stages from GHL so they can be chosen right here.
+  useEffect(() => {
+    for (const id of picked) {
+      if (pipelines[id] || !tokenSaved.has(id)) continue;
+      setPipelines((prev) => ({ ...prev, [id]: "loading" }));
+      ghlService.listPipelines(id).then((list) => setPipelines((prev) => ({ ...prev, [id]: list }))).catch((e) => setPipelines((prev) => ({ ...prev, [id]: { error: errorText(e) } })));
+    }
+    // `pipelines` is only read to skip ones already requested.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked, tokenSaved]);
+
+  async function saveToken(id: string, token: string) {
+    const result = await ghlService.saveLocationToken(id, token);
+    setPipelines((prev) => ({ ...prev, [id]: result.pipelines }));
+    setTokenSaved((prev) => new Set(prev).add(id));
+    onSaved(result.connection);
+  }
 
   function toggle(id: string) {
     setPicked((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   }
   async function save() {
+    if ([...picked].some((id) => dest[id]?.pipelineId && !dest[id]?.stageId)) { setError("Choose a stage for every pipeline you selected."); return; }
     setBusy("save"); setError("");
-    try { onSaved(await ghlService.setTargets({ locationIds: [...picked], pushPositiveLeads: pushLeads }), "GHL lead destinations saved."); onClose(); }
+    try { onSaved(await ghlService.setTargets({ locationIds: [...picked], pushPositiveLeads: pushLeads, pipelines: Object.fromEntries([...picked].filter((id) => dest[id]?.pipelineId && dest[id]?.stageId).map((id) => [id, dest[id]])) }), "GHL lead destinations saved."); onClose(); }
     catch (e) { setError(errorText(e)); setBusy(""); }
   }
   async function test() {
@@ -297,7 +343,7 @@ function GhlModal({ connection, onClose, onSaved }: { connection: GhlConnection 
     try { onSaved(await ghlService.testConnection({}), "GHL connection tested."); } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   }
   return (
-    <ConnectionModal title="GHL connection" subtitle="Connect your GoHighLevel account and choose the sub-accounts that receive your positive leads." canTest={Boolean(connection?.id)} canSave={locations.length > 0} saveLabel="Save destinations" busy={busy === "load" ? "" : busy} error={error} onTest={() => void test()} onSave={() => void save()} onClose={onClose}>
+    <ConnectionModal wide title="GHL connection" subtitle="Connect your GoHighLevel account and choose the sub-accounts that receive your positive leads." canTest={Boolean(connection?.id)} canSave={locations.length > 0} saveLabel="Save destinations" busy={busy === "load" ? "" : busy} error={error} onTest={() => void test()} onSave={() => void save()} onClose={onClose}>
       {connection?.serverKeyAvailable ? (
         <label className="sv-tools-box is-full" style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <input type="checkbox" checked={useServerKey} onChange={(e) => setUseServerKey(e.target.checked)} />
@@ -305,28 +351,82 @@ function GhlModal({ connection, onClose, onSaved }: { connection: GhlConnection 
         </label>
       ) : null}
       {!useServerKey ? (
-        <Field label="Private integration token" htmlFor="ghl-key"><input id="ghl-key" className="sv-input" type="password" autoComplete="off" placeholder={connection?.apiKeyConfigured ? "Leave blank to keep the existing key" : "Paste your GHL private integration token"} value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></Field>
+        <div className="is-full"><Field label="Private integration token" htmlFor="ghl-key"><input id="ghl-key" className="sv-input" type="password" autoComplete="off" placeholder={connection?.apiKeyConfigured ? "Leave blank to keep the existing key" : "Paste your GHL private integration token"} value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></Field></div>
       ) : null}
-      <Field label="Agency company ID (agency accounts)" htmlFor="ghl-company"><input id="ghl-company" className="sv-input" placeholder="Optional, e.g. 5DP4iH6HLkQsiKESj6rh" value={companyId} onChange={(e) => setCompanyId(e.target.value)} /></Field>
-      <Field label="Location ID (single sub-account key)" htmlFor="ghl-loc"><input id="ghl-loc" className="sv-input" placeholder="Only if your key belongs to one sub-account" value={locationId} onChange={(e) => setLocationId(e.target.value)} /></Field>
-      <div className="sv-tools-row"><Button onClick={() => void load()} disabled={!hasKey || busy !== ""}>{busy === "load" ? "Loading…" : "Save key & load sub-accounts"}</Button></div>
+      <div className="sv-tools-box is-full">
+        <b>Connection type</b>
+        <div style={{ display: "flex", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
+          <Button size="sm" variant={mode === "agency" ? "primary" : undefined} onClick={() => setMode("agency")}>Agency (all sub-accounts)</Button>
+          <Button size="sm" variant={mode === "location" ? "primary" : undefined} onClick={() => setMode("location")}>Single sub-account</Button>
+        </div>
+        <p className="sv-hint" style={{ margin: "8px 0 0" }}>{mode === "agency" ? "Paste an agency-level token and your company ID. We list your sub-accounts first, then you pick each one's pipeline and stage." : "Use a token created inside one sub-account. It can only send leads to that sub-account."}</p>
+      </div>
+      {mode === "agency" ? (
+        <Field label="Agency company ID" htmlFor="ghl-company"><input id="ghl-company" className="sv-input" placeholder="e.g. 5DP4iH6HLkQsiKESj6rh" value={companyId} onChange={(e) => setCompanyId(e.target.value)} /></Field>
+      ) : (
+        <Field label="Location ID" htmlFor="ghl-loc"><input id="ghl-loc" className="sv-input" placeholder="The sub-account this key belongs to" value={locationId} onChange={(e) => setLocationId(e.target.value)} /></Field>
+      )}
+      <div className="sv-tools-row" style={{ alignSelf: "end" }}><Button onClick={() => void load()} disabled={!hasKey || needsCompany || busy !== ""}>{busy === "load" ? "Loading…" : "Save key & load sub-accounts"}</Button></div>
       {locations.length ? (
         <div className="sv-tools-box is-full">
           <b>Send leads to</b>
-          <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 8, display: "grid", gap: 6 }}>
+          <div className="sv-scroll" style={{ maxHeight: 340, overflowY: "auto", display: "grid", gap: 10 }}>
             {locations.map((l) => (
-              <label key={l.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l.id)} /> <span>{l.name}</span>
-              </label>
+              <div key={l.id} style={{ background: "var(--ds-button)", border: "1px solid var(--ds-border)", borderRadius: 10, padding: "10px 12px" }}>
+                <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 500 }}>
+                  <input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l.id)} /> <span>{l.name}</span>
+                </label>
+                {picked.has(l.id) ? <LocationTokenBox key={`${l.id}-${tokenSaved.has(l.id)}`} hasToken={tokenSaved.has(l.id)} onSave={(token) => saveToken(l.id, token)} /> : null}
+                {picked.has(l.id) && tokenSaved.has(l.id) ? <PipelineStagePicker state={pipelines[l.id]} value={dest[l.id]} onChange={(next) => setDest((prev) => { const copy = { ...prev }; if (next) copy[l.id] = next; else delete copy[l.id]; return copy; })} /> : null}
+              </div>
             ))}
           </div>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", paddingTop: 12, borderTop: "1px solid var(--ds-border)" }}>
             <input type="checkbox" checked={pushLeads} onChange={(e) => setPushLeads(e.target.checked)} /> <span>Send positive leads automatically</span>
           </label>
         </div>
       ) : null}
       <div className="sv-tools-box is-full"><b>What this connects</b><p className="sv-hint">When a lead replies positively, SendVybe creates or updates them as a tagged contact in each selected sub-account and adds their reply as a note. AI-approved replies are also logged to GHL Conversations for the primary location.</p></div>
     </ConnectionModal>
+  );
+}
+
+/** Token field for one sub-account. Once saved it collapses to a "token saved" line with a Replace link. */
+function LocationTokenBox({ hasToken, onSave }: { hasToken: boolean; onSave: (token: string) => Promise<void> }) {
+  const [editing, setEditing] = useState(!hasToken);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    setBusy(true); setError("");
+    try { await onSave(token.trim()); setToken(""); setEditing(false); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
+  if (!editing) {
+    return <p className="sv-hint" style={{ margin: "8px 0 0 24px" }}>Sub-account token saved. <button type="button" className="sv-link" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", textDecoration: "underline", color: "inherit", font: "inherit" }} onClick={() => setEditing(true)}>Replace</button></p>;
+  }
+  return (
+    <div style={{ margin: "8px 0 0 24px", display: "grid", gap: 6 }}>
+      <div style={{ display: "flex", gap: 8 }}>
+        <input className="sv-input" type="password" autoComplete="off" aria-label="Sub-account token" placeholder="This sub-account's private integration token" value={token} onChange={(e) => setToken(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+        <Button size="sm" disabled={!token.trim() || busy} onClick={() => void submit()}>{busy ? "Checking…" : "Save token & load pipelines"}</Button>
+      </div>
+      <p className="sv-hint" style={{ margin: 0 }}>Create it inside this sub-account (Settings, Private Integrations) with the opportunities and contacts scopes. The agency token can't read pipelines.</p>
+      {error ? <p className="sv-hint" style={{ margin: 0, color: "var(--ds-danger, #ef4444)" }}>{error}</p> : null}
+    </div>
+  );
+}
+
+/** Pipeline then stage dropdowns for one sub-account. `value` undefined = contact only (no opportunity). */
+function PipelineStagePicker({ state, value, onChange }: { state: GhlPipeline[] | "loading" | { error: string } | undefined; value?: { pipelineId: string; stageId: string }; onChange: (next: { pipelineId: string; stageId: string } | null) => void }) {
+  if (!state || state === "loading") return <p className="sv-hint" style={{ margin: "8px 0 0 24px" }}>Loading pipelines…</p>;
+  if (!Array.isArray(state)) return <p className="sv-hint" style={{ margin: "8px 0 0 24px" }}>{state.error}</p>;
+  if (state.length === 0) return <p className="sv-hint" style={{ margin: "8px 0 0 24px" }}>No pipelines in this sub-account, so leads become contacts only.</p>;
+  const stages = state.find((p) => p.id === value?.pipelineId)?.stages ?? [];
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, margin: "10px 0 0 24px" }}>
+      <Select label="Pipeline" placeholder="No pipeline (contact only)" value={value?.pipelineId ?? ""} options={[{ value: "", label: "No pipeline (contact only)" }, ...state.map((p) => ({ value: p.id, label: p.name }))]} onChange={(next) => onChange(next ? { pipelineId: next, stageId: "" } : null)} />
+      <Select label="Stage" placeholder="Choose a stage" disabled={!value?.pipelineId} value={value?.stageId ?? ""} options={stages.map((st) => ({ value: st.id, label: st.name }))} onChange={(next) => value && onChange({ pipelineId: value.pipelineId, stageId: next })} />
+    </div>
   );
 }
 

@@ -1179,9 +1179,24 @@ export interface GhlLocation {
   id: string;
   name: string;
   selected?: boolean;
+  /** True once this sub-account's own token has been saved (never the token itself). */
+  tokenConfigured?: boolean;
+  /** Set on a saved destination when leads from it open an opportunity. */
+  pipelineId?: string;
+  pipelineName?: string;
+  stageId?: string;
+  stageName?: string;
+}
+
+export interface GhlPipeline {
+  id: string;
+  name: string;
+  stages: Array<{ id: string; name: string }>;
 }
 
 export interface GhlAgencyPayload {
+  /** "agency": one key for many sub-accounts (company ID required). "location": a key for a single sub-account. */
+  mode?: "agency" | "location";
   apiKey?: string;
   companyId?: string;
   locationId?: string;
@@ -1230,7 +1245,21 @@ export const ghlService = {
     return response.data;
   },
 
-  async setTargets(payload: { locationIds: string[]; pushPositiveLeads?: boolean }) {
+  /** Pipelines and their stages in one sub-account. */
+  async listPipelines(locationId: string) {
+    const response = await apiRequest<GhlPipeline[]>(`/api/v1/ghl/locations/${encodeURIComponent(locationId)}/pipelines`);
+
+    return response.data;
+  },
+
+  /** Saves a sub-account's own token after GHL accepts it, and returns that sub-account's pipelines. */
+  async saveLocationToken(locationId: string, token: string) {
+    const response = await apiRequest<{ connection: GhlConnection; pipelines: GhlPipeline[] }>(`/api/v1/ghl/locations/${encodeURIComponent(locationId)}/token`, { method: "PUT", body: JSON.stringify({ token }) });
+
+    return response.data;
+  },
+
+  async setTargets(payload: { locationIds: string[]; pushPositiveLeads?: boolean; pipelines?: Record<string, { pipelineId: string; stageId: string }> }) {
     const response = await apiRequest<GhlConnection>("/api/v1/ghl/targets", { method: "PUT", body: JSON.stringify(payload) });
 
     return response.data;

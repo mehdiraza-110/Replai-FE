@@ -2907,3 +2907,53 @@ button.sv-choice:disabled { opacity: 0.6; cursor: not-allowed; }
 .sv-tut-topic:hover { border-color: var(--ds-border-strong); }
 
 @media (prefers-reduced-motion: reduce) { .sv-tut-dots span { transition: none; } }
+
+/* ---- Select (custom dropdown) ---- */
+.sv-dd { position: relative; width: 100%; min-width: 0; }
+.sv-dd-trigger {
+  height: 36px; width: 100%; padding: 0 10px 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border-radius: 10px; border: 1px solid var(--ds-border); background: var(--ds-button);
+  font-size: 14px; font-weight: 450; text-align: left; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07) inset;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.sv-dd-trigger:hover:not(:disabled) { background: var(--ds-hover); }
+.sv-dd-trigger:focus-visible, .sv-dd-trigger.is-open { outline: none; border-color: var(--ds-ai-bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-ai-bg) 22%, transparent); }
+.sv-dd-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+.sv-dd-trigger.is-empty .sv-dd-value { opacity: 0.55; }
+.sv-dd-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-dd-chevron { flex: none; width: 16px; height: 16px; opacity: 0.6; transition: transform 0.15s ease; }
+.sv-dd-trigger.is-open .sv-dd-chevron { transform: rotate(180deg); }
+.sv-dd-pop {
+  position: fixed; z-index: 80; display: flex; flex-direction: column; padding: 6px; border-radius: 12px;
+  background: var(--ds-button); border: 1px solid var(--ds-border); box-shadow: var(--ds-popover-shadow); overflow: hidden;
+  animation: sv-dd-in 0.1s ease-out;
+}
+@keyframes sv-dd-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sv-dd-pop { animation: none; } .sv-dd-chevron { transition: none; } }
+.sv-dd-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 36px; margin-bottom: 6px; flex: none; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-hover); transition: border-color 0.12s ease, box-shadow 0.12s ease; }
+.sv-dd-search:focus-within { border-color: var(--ds-ai-bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-ai-bg) 22%, transparent); }
+.sv-dd-search .sv-icon { width: 15px; height: 15px; opacity: 0.55; flex: none; }
+.sv-root .sv-dd-search input, .sv-root .sv-dd-search input:focus, .sv-root .sv-dd-search input:focus-visible { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; background: transparent; border: 0; outline: none; box-shadow: none; font-size: 13px; color: inherit; }
+.sv-dd-search input::placeholder { color: var(--ds-text-secondary); opacity: 0.8; }
+.sv-dd-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 1px; }
+.sv-dd-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 34px; padding: 6px 10px; border-radius: 8px; font-size: 14px; font-weight: 500; text-align: left; }
+.sv-dd-option.is-active { background: var(--ds-hover); }
+.sv-dd-option.is-selected { font-weight: 600; }
+.sv-dd-option .sv-icon { width: 15px; height: 15px; flex: none; color: var(--ds-ai-bg); }
+.sv-dd-label { min-width: 0; overflow-wrap: anywhere; }
+.sv-dd-hint { opacity: 0.6; font-weight: 450; }
+.sv-dd-empty { margin: 0; padding: 10px; font-size: 13px; opacity: 0.6; text-align: center; }
+
+/* ---- Slim scrollbars: dropdown lists, modals and any .sv-scroll area ----
+   Chrome/Edge/Safari use the WebKit pseudo-elements (no arrow buttons, no track); Firefox uses the standard properties.
+   They are kept apart on purpose: current Chromium ignores the pseudo-elements once scrollbar-width/color is set. */
+.sv-dd-list, .sv-scroll, .sv-modal, .sv-overlay, .sv-modal-fixed .sv-modal-body { --sv-thumb: color-mix(in srgb, var(--ds-text-secondary) 40%, transparent); }
+.sv-dd-list::-webkit-scrollbar, .sv-scroll::-webkit-scrollbar, .sv-modal::-webkit-scrollbar, .sv-overlay::-webkit-scrollbar, .sv-modal-fixed .sv-modal-body::-webkit-scrollbar { width: 10px; height: 10px; }
+.sv-dd-list::-webkit-scrollbar-track, .sv-scroll::-webkit-scrollbar-track, .sv-modal::-webkit-scrollbar-track, .sv-overlay::-webkit-scrollbar-track, .sv-modal-fixed .sv-modal-body::-webkit-scrollbar-track { background: transparent; }
+.sv-dd-list::-webkit-scrollbar-thumb, .sv-scroll::-webkit-scrollbar-thumb, .sv-modal::-webkit-scrollbar-thumb, .sv-overlay::-webkit-scrollbar-thumb, .sv-modal-fixed .sv-modal-body::-webkit-scrollbar-thumb { background: var(--sv-thumb); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; min-height: 32px; }
+.sv-dd-list::-webkit-scrollbar-thumb:hover, .sv-scroll::-webkit-scrollbar-thumb:hover, .sv-modal::-webkit-scrollbar-thumb:hover, .sv-overlay::-webkit-scrollbar-thumb:hover, .sv-modal-fixed .sv-modal-body::-webkit-scrollbar-thumb:hover { background: var(--ds-text-secondary); background-clip: content-box; }
+.sv-dd-list::-webkit-scrollbar-button, .sv-scroll::-webkit-scrollbar-button, .sv-modal::-webkit-scrollbar-button, .sv-overlay::-webkit-scrollbar-button, .sv-modal-fixed .sv-modal-body::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.sv-dd-list::-webkit-scrollbar-corner, .sv-scroll::-webkit-scrollbar-corner { background: transparent; }
+@supports (-moz-appearance: none) {
+  .sv-dd-list, .sv-scroll, .sv-modal, .sv-overlay, .sv-modal-fixed .sv-modal-body { scrollbar-width: thin; scrollbar-color: var(--sv-thumb) transparent; }
+}
