@@ -53,7 +53,7 @@ export function IpsTab({ notify }: { notify: Notify }) {
     <div className="sv-stack">
       <Err message={actionError} />
       <Err message={list.error} onRetry={() => void list.reload()} />
-      <Panel title="Sending IPs" description={`Checked daily at 06:30 server time against ${list.data ? list.data.blocklists.length : "several"} blocklists. Mailboxes on a listed IP stop sending until it is clean again.`} actions={
+      <Panel title="Sending IPs" description={`Checked daily at 06:30 server time against ${list.data ? list.data.blocklists.length : "several"} blocklists. Mailboxes on a listed IP stop sending until it is clean again. Listings of a whole provider range (UCEProtect L2) are shown but do not stop sending.`} actions={
         <>
           <Button icon={RefreshCw} disabled={checking !== null || ips.length === 0} onClick={() => void check("all")}>{checking === "all" ? "Checking…" : "Check all"}</Button>
           <Button variant="primary" icon={Plus} onClick={() => setAddOpen(true)}>Add IP</Button>
@@ -70,7 +70,7 @@ export function IpsTab({ notify }: { notify: Notify }) {
                 <td>{ip.domains}</td>
                 <td>{ip.mailboxes}</td>
                 <td><IpBadge clean={ip.clean} unchecked={ip.unchecked.length > 0} />
-                  {ip.listings.length > 0 ? <p className="ops-sub" style={{ color: "#e5484d", maxWidth: 260 }}>Listed on {ip.listings.join(", ")}</p> : null}
+                  {ip.listings.length > 0 ? <p className="ops-sub" style={{ color: ip.clean === false ? "#e5484d" : undefined, maxWidth: 260 }}>Listed on {ip.listings.join(", ")}</p> : null}
                   {ip.unchecked.length > 0 ? <p className="ops-sub" style={{ maxWidth: 260 }}>Could not reach: {ip.unchecked.join(", ")}</p> : null}
                 </td>
                 <td className="ops-muted" style={{ fontSize: 12 }}>{fmtDateTime(ip.lastCheckedAt)}</td>
