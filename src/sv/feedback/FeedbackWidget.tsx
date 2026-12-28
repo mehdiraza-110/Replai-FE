@@ -8,6 +8,7 @@ import { RecordingAnnotator } from "./RecordingAnnotator";
 import { formatLength } from "./feedbackStatus";
 import { type RecordingResult, screenRecordingSupported, useScreenRecorder } from "./useScreenRecorder";
 import { useDraggable } from "./useDraggable";
+import { useDraggableFab } from "./useDraggableFab";
 import { useVoiceRecorder, voiceRecordingSupported } from "./useVoiceRecorder";
 
 type Step = "closed" | "choose" | "screen" | "voice" | "details" | "submitted";
@@ -29,6 +30,7 @@ export function FeedbackWidget() {
   const [error, setError] = useState<string | null>(null);
   const [ticketNumber, setTicketNumber] = useState<number | null>(null);
   const bar = useDraggable();
+  const fab = useDraggableFab("sv-fab-ticket");
 
   useEffect(() => {
     let live = true;
@@ -104,7 +106,7 @@ export function FeedbackWidget() {
   return (
     <>
       {step === "closed" ? (
-        <button type="button" className="sv-fb-fab" onClick={() => setStep("choose")} aria-label="Send a ticket to the support team">
+        <button ref={fab.ref} type="button" className="sv-fb-fab" style={fab.style} {...fab.handlers} onClick={fab.guardClick(() => setStep("choose"))} aria-label="Send a ticket to the support team (drag to move)">
           <LifeBuoy className="sv-icon" aria-hidden />
           Ticket
         </button>
