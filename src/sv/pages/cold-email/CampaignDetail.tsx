@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Calendar, ChevronLeft, FileUp, Lightbulb, Mail, Pause, Phone, Play, Plus, Search, Settings as SettingsIcon, ThumbsUp, Trash2, TrendingUp, Users } from "lucide-react";
 import { RichTextEditor } from "../../../components/ui/RichTextEditor";
-import { campaignService, mailboxService } from "../../../services/api";
+import { campaignService, ghlService, mailboxService } from "../../../services/api";
+import type { GhlLocation, GhlPipeline } from "../../../services/api";
 import type { CampaignDetail as CampaignDetailType, CampaignLeadsPage, LeadFileParseResult, Mailbox } from "../../../types";
 import { campaignInsightsApi, type CampaignAnalytics } from "../../api/campaigns";
 import { useSvTitle } from "../../layout/chrome";
 import { svPath } from "../../nav";
 import { AreaChart } from "../../ui/AreaChart";
-import { Badge, type BadgeTone, Button, Card, Checkbox, EmptyState, Field, Menu, Modal, Skeleton, SkeletonCard, SkeletonRows } from "../../ui";
+import { Badge, type BadgeTone, Button, Card, Checkbox, EmptyState, Field, Menu, Modal, Select, Skeleton, SkeletonCard, SkeletonRows } from "../../ui";
 import { DAYS, errorText, MERGE_VARIABLES, pctText, STATUS_TONE } from "./shared";
 
 type Tab = "analytics" | "leads" | "sequences" | "options";
@@ -375,19 +376,40 @@ function OptionsTab({ detail, onSaved }: { detail: CampaignDetailType; onSaved: 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  // GoHighLevel destination: sub-account -> pipeline -> stage. Empty strings mean "not chosen".
+  const [ghlLocations, setGhlLocations] = useState<GhlLocation[]>([]);
+  const [ghlPipelines, setGhlPipelines] = useState<GhlPipeline[]>([]);
+  const [ghlLocationId, setGhlLocationId] = useState(detail.ghl?.locationId ?? "");
+  const [ghlPipelineId, setGhlPipelineId] = useState(detail.ghl?.pipelineId ?? "");
+  const [ghlStageId, setGhlStageId] = useState(detail.ghl?.stageId ?? "");
+  const [ghlLoading, setGhlLoading] = useState(false);
+  const [ghlError, setGhlError] = useState("");
 
   useEffect(() => { mailboxService.list({ page: 1, limit: 100 }).then((page) => setMailboxes(page.items)).catch(() => undefined); }, []);
+  useEffect(() => { ghlService.getConnection().then((c) => setGhlLocations(c.targetLocations ?? [])).catch(() => undefined); }, []);
+  useEffect(() => {
+    setGhlPipelines([]);
+    setGhlError("");
+    if (!ghlLocationId) return;
+    let cancelled = false;
+    setGhlLoading(true);
+    ghlService.listPipelines(ghlLocationId).then((list) => !cancelled && setGhlPipelines(list)).catch((caught) => !cancelled && setGhlError(errorText(caught))).finally(() => !cancelled && setGhlLoading(false));
+    return () => { cancelled = true; };
+  }, [ghlLocationId]);
+
+  const ghlStages = ghlPipelines.find((pipeline) => pipeline.id === ghlPipelineId)?.stages ?? [];
+  const ghlIncomplete = Boolean(ghlLocationId) && (!ghlPipelineId || !ghlStageId);
 
   const zones = useMemo(() => { const list = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["UTC"]; return list.includes(timezone) ? list : [timezone, ...list]; }, [timezone]);
-  const initial = JSON.stringify([detail.sendingDays, detail.windowStart, detail.windowEnd, detail.timezone, detail.dailyLimitOverride ? String(detail.dailyLimitOverride) : "", detail.mailboxMode, detail.mailboxIds]);
-  const dirty = JSON.stringify([days, windowStart, windowEnd, timezone, limit, mode, mailboxIds]) !== initial;
+  const initial = JSON.stringify([detail.sendingDays, detail.windowStart, detail.windowEnd, detail.timezone, detail.dailyLimitOverride ? String(detail.dailyLimitOverride) : "", detail.mailboxMode, detail.mailboxIds, detail.ghl?.locationId ?? "", detail.ghl?.pipelineId ?? "", detail.ghl?.stageId ?? ""]);
+  const dirty = JSON.stringify([days, windowStart, windowEnd, timezone, limit, mode, mailboxIds, ghlLocationId, ghlPipelineId, ghlStageId]) !== initial;
 
   async function save() {
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      await campaignService.update(detail.id, { sendingDays: days, windowStart, windowEnd, timezone, dailyLimitOverride: limit.trim() ? Number(limit) : null, mailboxMode: mode, mailboxIds: mode === "specific" ? mailboxIds : [] });
+      await campaignService.update(detail.id, { sendingDays: days, windowStart, windowEnd, timezone, dailyLimitOverride: limit.trim() ? Number(limit) : null, mailboxMode: mode, mailboxIds: mode === "specific" ? mailboxIds : [], ghl: ghlLocationId ? { locationId: ghlLocationId, pipelineId: ghlPipelineId, stageId: ghlStageId } : null });
       setNotice("Options saved. They apply from the next send.");
       onSaved();
     } catch (caught) {
@@ -437,9 +459,39 @@ function OptionsTab({ detail, onSaved }: { detail: CampaignDetailType; onSaved: 
           </div>
         ) : null}
       </Card>
+      <Card className="sv-pad">
+        <h2 className="sv-set-title">GoHighLevel</h2>
+        <p className="sv-set-desc">When someone replies positively to this campaign, add them to GoHighLevel and open an opportunity in this pipeline and stage. With no sub-account chosen, leads go to the destinations set under Integrations.</p>
+        {ghlError ? <p className="sv-banner is-error" role="alert" style={{ marginTop: 12 }}>{ghlError}</p> : null}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginTop: 16 }}>
+          <Field label="GHL sub-account" htmlFor="opt-ghl-loc">
+            <Select id="opt-ghl-loc" value={ghlLocationId} placeholder="Workspace default" onChange={(next) => { setGhlLocationId(next); setGhlPipelineId(""); setGhlStageId(""); }}
+              options={[
+                { value: "", label: "Workspace default" },
+                ...(ghlLocationId && !ghlLocations.some((l) => l.id === ghlLocationId) ? [{ value: ghlLocationId, label: detail.ghl?.locationName || ghlLocationId, hint: "(no longer selected)" }] : []),
+                ...ghlLocations.map((location) => ({ value: location.id, label: location.name })),
+              ]} />
+          </Field>
+          <Field label="Pipeline" htmlFor="opt-ghl-pipeline">
+            <Select id="opt-ghl-pipeline" value={ghlPipelineId} disabled={!ghlLocationId || ghlLoading} placeholder={ghlLoading ? "Loading…" : "Choose a pipeline"} onChange={(next) => { setGhlPipelineId(next); setGhlStageId(""); }}
+              options={[
+                ...(ghlPipelineId && !ghlLoading && !ghlPipelines.some((p) => p.id === ghlPipelineId) ? [{ value: ghlPipelineId, label: detail.ghl?.pipelineName || ghlPipelineId, hint: "(not found)" }] : []),
+                ...ghlPipelines.map((pipeline) => ({ value: pipeline.id, label: pipeline.name })),
+              ]} />
+          </Field>
+          <Field label="Stage" htmlFor="opt-ghl-stage">
+            <Select id="opt-ghl-stage" value={ghlStageId} disabled={!ghlPipelineId || ghlLoading} placeholder="Choose a stage" onChange={setGhlStageId}
+              options={[
+                ...(ghlStageId && !ghlLoading && !ghlStages.some((st) => st.id === ghlStageId) ? [{ value: ghlStageId, label: detail.ghl?.stageName || ghlStageId, hint: "(not found)" }] : []),
+                ...ghlStages.map((stage) => ({ value: stage.id, label: stage.name })),
+              ]} />
+          </Field>
+        </div>
+        {ghlLocations.length === 0 ? <p className="sv-hint" style={{ marginTop: 12 }}>No GoHighLevel sub-accounts selected yet. Connect GHL and pick sub-accounts under Tools, then Integrations.</p> : null}
+      </Card>
       <div className="sv-savebar">
         <span>{dirty ? "You have unsaved changes." : "Options are up to date."}</span>
-        <Button variant="primary" disabled={!dirty || saving || days.length === 0 || (mode === "specific" && mailboxIds.length === 0)} onClick={() => void save()}>{saving ? "Saving…" : "Save"}</Button>
+        <Button variant="primary" disabled={!dirty || saving || days.length === 0 || ghlIncomplete || (mode === "specific" && mailboxIds.length === 0)} onClick={() => void save()}>{saving ? "Saving…" : "Save"}</Button>
       </div>
     </>
   );

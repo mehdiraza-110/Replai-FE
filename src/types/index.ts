@@ -402,11 +402,26 @@ export interface CampaignDetail {
   timezone: string;
   aiAgentId: number | null;
   humanReviewRequired: boolean;
+  /** Where this campaign's positive leads go in GoHighLevel; null = the workspace's default destinations. */
+  ghl: CampaignGhlMapping | null;
   sentTotal: number;
   leadCounts: { total: number; Pending: number; Sent: number; Replied: number; Bounced: number; Suppressed: number; Failed: number };
 }
 
-export type CampaignUpdatePayload = Partial<Omit<CampaignCreatePayload, "leads" | "leadSource" | "saveToLibrary">> & { status?: "Active" | "Paused" };
+export interface CampaignGhlMapping {
+  locationId: string;
+  locationName: string | null;
+  pipelineId: string;
+  pipelineName: string | null;
+  stageId: string;
+  stageName: string | null;
+}
+
+export type CampaignUpdatePayload = Partial<Omit<CampaignCreatePayload, "leads" | "leadSource" | "saveToLibrary">> & {
+  status?: "Active" | "Paused";
+  /** Pick the GHL destination, or null to clear it. */
+  ghl?: { locationId: string; pipelineId: string; stageId: string } | null;
+};
 
 export interface CampaignCreatePayload {
   name: string;
