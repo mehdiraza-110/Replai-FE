@@ -64,7 +64,7 @@ export function IpsTab({ notify }: { notify: Notify }) {
             : ips.length === 0 ? <EmptyRow columns={8}>No sending IPs yet. Add the IPs your mail server sends from, or register domains with an IP.</EmptyRow>
             : ips.map((ip) => (
               <tr key={ip.id}>
-                <td className="ops-strong">{ip.ip}</td>
+                <td className="ops-strong">{ip.publicIp ?? ip.ip}{ip.publicIp ? <p className="ops-sub">via {ip.ip}</p> : null}</td>
                 <td>{ip.hostname ?? "-"}</td>
                 <td>{ip.poolName ?? "-"}</td>
                 <td>{ip.domains}</td>

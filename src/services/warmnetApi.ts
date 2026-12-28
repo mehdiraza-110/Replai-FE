@@ -209,6 +209,7 @@ export interface WarmIp {
   poolName: string | null;
   notes: string | null;
   clean: boolean | null;
+  publicIp: string | null;
   listings: string[];
   unchecked: string[];
   lastCheckedAt: string | null;
