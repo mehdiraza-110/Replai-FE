@@ -50,6 +50,8 @@ import { SettingsColdEmailAgent, SettingsDeveloperDocs } from "./pages/settings/
 import { CampaignsHome } from "./pages/cold-email/CampaignsHome";
 import { EmailAccounts } from "./pages/cold-email/EmailAccounts";
 import { NewCampaign } from "./pages/cold-email/NewCampaign";
+import { CallingSettings } from "./pages/calling/CallingSettings";
+import { LinkedInSettingsPage } from "./pages/linkedin/LinkedInSettings";
 import { SettingsAiSdr } from "./pages/SettingsAiSdr";
 import { SettingsAvailability } from "./pages/SettingsAvailability";
 import { SettingsBrain } from "./pages/SettingsBrain";
@@ -258,6 +260,8 @@ function AppRoutes() {
         <Route path="settings/crm-outcomes" element={<SettingsOutcomes />} />
         <Route path="settings/api-keys" element={<SettingsApiKeys />} />
         <Route path="settings/cold-email-agent" element={<SettingsColdEmailAgent />} />
+        <Route path="settings/calling" element={<CallingSettings />} />
+        <Route path="settings/linkedin" element={<LinkedInSettingsPage />} />
         <Route path="settings/developer-docs" element={<SettingsDeveloperDocs />} />
         <Route path="settings/*" element={<SettingsPage />} />
       </Route>

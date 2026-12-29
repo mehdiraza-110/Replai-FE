@@ -7,6 +7,11 @@ export interface CampaignRow {
   id: number;
   name: string;
   status: CampaignStatus;
+  emailEnabled: boolean;
+  callEnabled: boolean;
+  callStatus: import("./calling").CallStatus | null;
+  linkedinEnabled: boolean;
+  linkedinStatus: import("./linkedin").LinkedInStatus | null;
   leadsContacted: number;
   replies: number;
   replyRate: number;
