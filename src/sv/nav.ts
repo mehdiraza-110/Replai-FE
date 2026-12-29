@@ -156,6 +156,7 @@ export const settingsNav: SettingsGroup[] = [
       { to: "settings/notifications", label: "Notifications", icon: Bell },
       { to: "settings/appearance", label: "Appearance", icon: Palette, keywords: "theme dark light sidebar" },
       { to: "settings/security", label: "Security", icon: Shield, keywords: "password two-factor sessions" },
+      { to: "settings/linkedin", label: "LinkedIn", icon: Contact, keywords: "connect account outreach" },
       { to: "settings/availability", label: "Availability", icon: Timer, keywords: "hours timezone booking" },
       { to: "settings/email-calendar", label: "Email & Calendar", icon: Calendar, keywords: "google outlook" },
       { to: "settings/conferencing", label: "Conferencing", icon: Video, keywords: "zoom meeting link" },

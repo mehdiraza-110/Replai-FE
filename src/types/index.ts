@@ -301,6 +301,8 @@ export interface AiRampSchedule {
 
 export interface MailerCampaign {
   id: number;
+  linkedinEnabled?: boolean;
+  linkedinStatus?: string | null;
   emailEnabled?: boolean;
   callEnabled?: boolean;
   callStatus?: string | null;
@@ -392,6 +394,8 @@ export interface CampaignLeadsPage {
 /** A saved campaign as the edit screen sees it. */
 export interface CampaignDetail {
   id: number;
+  linkedinEnabled: boolean;
+  linkedinStatus: string | null;
   emailEnabled: boolean;
   callEnabled: boolean;
   callStatus: string | null;
@@ -434,7 +438,8 @@ export type CampaignUpdatePayload = Partial<Omit<CampaignCreatePayload, "leads" 
 export interface CampaignCreatePayload {
   name: string;
   /** Omitted means email only. */
-  channels?: { email: boolean; call: boolean };
+  channels?: { email: boolean; call: boolean; linkedin?: boolean };
+  linkedin?: import("../sv/api/linkedin").LinkedInSettings;
   call?: { agentId: number | null; days: number[]; windowStart: string; windowEnd: string; timezone: string; maxAttempts: number };
   objective?: string;
   subject: string;

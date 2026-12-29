@@ -1,7 +1,7 @@
 import { settingsApi } from "../../api/settings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Check, FileUp, Layers, Library, Mail, Phone, Plus, Sparkles, Trash2, Upload } from "lucide-react";
+import { Check, Contact, FileUp, Library, Mail, Phone, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { RichTextEditor } from "../../../components/ui/RichTextEditor";
 import { campaignService, mailboxService } from "../../../services/api";
 import { leadLibraryService } from "../../../services/leadLibraryApi";
@@ -13,22 +13,25 @@ import { Badge, Button, Card, Checkbox, Field, Menu } from "../../ui";
 import { DAYS, errorText, MERGE_VARIABLES } from "./shared";
 import { callingApi, type CallAgent, type CallingStatus, type CallSettings } from "../../api/calling";
 import { AgentModal } from "../calling/AgentModal";
+import { linkedInApi, type LinkedInConnection, type LinkedInSettings } from "../../api/linkedin";
+import { defaultLinkedInSettings, hasSearch, LinkedInStep } from "../linkedin/LinkedInStep";
 import { CallScheduleFields, defaultCallSettings } from "../calling/CallScheduleFields";
 
 interface StepDraft { key: number; delayDays: number; body: string }
 /** What is autosaved. Keys are merged server-side, so only the ones that changed are sent. */
 interface Draft {
-  name: string; leadMode: "upload" | "library"; parsed: LeadFileParseResult | null; listIds: number[];
+  name: string; leadMode: LeadMode; parsed: LeadFileParseResult | null; listIds: number[];
   seqMode: "ai" | "own"; audience: string; generated: boolean; subject: string; body: string; followUps: StepDraft[];
   chosenBoxes: number[]; days: string[]; windowStart: string; windowEnd: string; timezone: string; launch: boolean;
-  channel: Channel; callSettings: CallSettings;
+  channels: Channels; callSettings: CallSettings; linkedinSettings: LinkedInSettings;
 }
-type Channel = "email" | "call" | "both";
-type StepKey = "name" | "leads" | "sequence" | "calls" | "accounts";
+interface Channels { email: boolean; call: boolean; linkedin: boolean }
+type LeadMode = "upload" | "library" | "find";
+type StepKey = "name" | "leads" | "sequence" | "calls" | "linkedin" | "accounts";
 
 /** Must match the server (routes/v1/campaign.routes.js) and the proxy in front of it. */
 const LEAD_FILE_MAX_MB = 25;
-const STEP_LABEL: Record<StepKey, string> = { name: "Name", leads: "Leads", sequence: "Sequence", calls: "Calls", accounts: "Email accounts" };
+const STEP_LABEL: Record<StepKey, string> = { name: "Name", leads: "Leads", sequence: "Sequence", calls: "Calls", linkedin: "LinkedIn", accounts: "Email accounts" };
 
 function OptionCard({ selected, icon: Icon, title, body, onClick, disabled }: { selected: boolean; icon: typeof Sparkles; title: string; body: string; onClick: () => void; disabled?: boolean }) {
   return (
@@ -44,18 +47,20 @@ export function NewCampaign() {
   useSvTitle([{ label: "Cold Email Agent" }, { label: "Create Campaign" }]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const requested = Math.min(Math.max(Number(params.get("step")) || 1, 1), 5);
+  const requested = Math.min(Math.max(Number(params.get("step")) || 1, 1), 6);
 
   // step 1
   const [name, setName] = useState("");
-  const [channel, setChannel] = useState<Channel>("email");
+  const [channels, setChannels] = useState<Channels>({ email: true, call: false, linkedin: false });
+  const [linkedin, setLinkedin] = useState<LinkedInConnection | null>(null);
+  const [linkedinSettings, setLinkedinSettings] = useState<LinkedInSettings>(defaultLinkedInSettings);
   // calls
   const [calling, setCalling] = useState<CallingStatus | null>(null);
   const [agents, setAgents] = useState<CallAgent[]>([]);
   const [agentOpen, setAgentOpen] = useState(false);
   const [callSettings, setCallSettings] = useState<CallSettings>(defaultCallSettings);
   // step 2
-  const [leadMode, setLeadMode] = useState<"upload" | "library">("upload");
+  const [leadMode, setLeadMode] = useState<LeadMode>("upload");
   const [parsed, setParsed] = useState<LeadFileParseResult | null>(null);
   const [lists, setLists] = useState<LeadList[]>([]);
   const [listIds, setListIds] = useState<Set<number>>(new Set());
@@ -110,7 +115,7 @@ export function NewCampaign() {
       const d = (draft?.data ?? null) as Partial<Draft> | null;
       if (d) {
         if (typeof d.name === "string") setName(d.name);
-        if (d.leadMode === "upload" || d.leadMode === "library") setLeadMode(d.leadMode);
+        if (d.leadMode === "upload" || d.leadMode === "library" || d.leadMode === "find") setLeadMode(d.leadMode);
         if (d.parsed) setParsed(d.parsed);
         if (Array.isArray(d.listIds)) setListIds(new Set(d.listIds));
         if (d.seqMode === "ai" || d.seqMode === "own") setSeqMode(d.seqMode);
@@ -125,7 +130,8 @@ export function NewCampaign() {
         if (typeof d.windowEnd === "string") setWindowEnd(d.windowEnd);
         if (typeof d.timezone === "string") setTimezone(d.timezone);
         if (typeof d.launch === "boolean") setLaunch(d.launch);
-        if (d.channel === "email" || d.channel === "call" || d.channel === "both") setChannel(d.channel);
+        if (d.channels) setChannels(d.channels);
+        if (d.linkedinSettings) setLinkedinSettings(d.linkedinSettings);
         if (d.callSettings) setCallSettings(d.callSettings);
         setEditorKey((k) => k + 1);
         // What the server already has, so the first autosave does not re-send it (the lead list can be large).
@@ -142,12 +148,17 @@ export function NewCampaign() {
     callingApi.status().then((next) => {
       setCalling(next);
       if (next.enabled) return callingApi.agents().then(setAgents);
-      setChannel("email");
+      setChannels((c) => ({ ...c, call: false, email: c.email || !c.linkedin }));
       return undefined;
     }).catch((caught) => setError(errorText(caught)));
+    linkedInApi.status().then((next) => {
+      setLinkedin(next);
+      // A draft can remember LinkedIn after the account was disconnected.
+      if (!next.connected) setChannels((c) => (c.linkedin ? { ...c, linkedin: false, email: c.email || !c.call } : c));
+    }).catch(() => undefined);
   }, []);
 
-  const snapshot: Draft = { channel, callSettings, name, leadMode, parsed, listIds: Array.from(listIds), seqMode, audience, generated, subject, body, followUps, chosenBoxes: Array.from(chosenBoxes), days, windowStart, windowEnd, timezone, launch };
+  const snapshot: Draft = { channels, callSettings, linkedinSettings, name, leadMode, parsed, listIds: Array.from(listIds), seqMode, audience, generated, subject, body, followUps, chosenBoxes: Array.from(chosenBoxes), days, windowStart, windowEnd, timezone, launch };
   const pending = useRef({ snapshot, step: 1 });
   const flush = (keepalive = false) => {
     const { snapshot: snap, step: st } = pending.current;
@@ -167,17 +178,20 @@ export function NewCampaign() {
   const flushRef = useRef(flush);
   flushRef.current = flush;
 
-  const hasLeads = leadMode === "upload" ? (parsed?.validCount ?? 0) > 0 : listIds.size > 0;
+  const { email: emails, call: calls, linkedin: onLinkedIn } = channels;
+  // Only LinkedIn can find its own people.
+  const finding = leadMode === "find" && onLinkedIn && !emails && !calls;
+  const hasLeads = finding || (leadMode === "library" ? listIds.size > 0 : leadMode === "upload" && (parsed?.validCount ?? 0) > 0);
+  const linkedinReady = linkedinSettings.days.length > 0 && linkedinSettings.windowEnd > linkedinSettings.windowStart && (!finding || hasSearch(linkedinSettings));
   const hasSequence = subject.trim().length > 0 && body.replace(/<[^>]*>/g, "").trim().length > 0;
-  const emails = channel !== "call";
-  const calls = channel !== "email";
-  const steps: StepKey[] = ["name", "leads", ...(emails ? ["sequence" as const] : []), ...(calls ? ["calls" as const] : []), ...(emails ? ["accounts" as const] : [])];
+  const steps: StepKey[] = ["name", "leads", ...(emails ? ["sequence" as const] : []), ...(calls ? ["calls" as const] : []), ...(onLinkedIn ? ["linkedin" as const] : []), ...(emails ? ["accounts" as const] : [])];
   const ready: Record<StepKey, boolean> = {
-    name: name.trim().length > 0,
+    name: name.trim().length > 0 && (emails || calls || onLinkedIn),
     leads: hasLeads,
     sequence: hasSequence,
     calls: agents.some((a) => a.id === callSettings.agentId) && callSettings.days.length > 0 && callSettings.windowEnd > callSettings.windowStart,
     accounts: chosenBoxes.size > 0 && days.length > 0,
+    linkedin: linkedinReady,
   };
 
   // Deep links to a later step fall back to the first incomplete one, so nothing is created from missing data.
@@ -259,11 +273,12 @@ export function NewCampaign() {
       const all = chosenBoxes.size === mailboxes.length;
       const created = await campaignService.create({
         name: name.trim(),
-        channels: { email: emails, call: calls },
+        channels,
+        ...(onLinkedIn ? { linkedin: linkedinSettings } : {}),
         ...(calls ? { call: callSettings } : {}),
         subject: emails ? subject.trim() : "",
         body: emails ? body : "",
-        ...(leadMode === "upload" ? { leads: parsed?.leads ?? [] } : { leadSource: { listIds: Array.from(listIds) } }),
+        ...(finding ? {} : leadMode === "library" ? { leadSource: { listIds: Array.from(listIds) } } : { leads: parsed?.leads ?? [] }),
         followUps: !emails ? [] : followUps.filter((f) => f.body.replace(/<[^>]*>/g, "").trim()).map((f) => ({ delayDays: f.delayDays, body: f.body })),
         mailboxMode: all || !emails ? "all" : "specific",
         mailboxIds: all || !emails ? [] : Array.from(chosenBoxes),
@@ -306,25 +321,23 @@ export function NewCampaign() {
           <>
             <div><h2 className="sv-set-title" style={{ fontSize: 18 }}>Give your campaign a name</h2><p className="sv-set-desc">This will be the name of your campaign.</p></div>
             <input className="sv-input" aria-label="Campaign name" placeholder="Enter campaign name" value={name} maxLength={160} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => event.key === "Enter" && ready.name && go(2)} autoFocus />
-            {calling?.enabled ? (
-              <>
-                <p className="sv-set-desc" style={{ margin: 0 }}>How should this campaign reach your leads?</p>
-                <div className="sv-options" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
-                  <OptionCard selected={channel === "email"} icon={Mail} title="Email" body="Send an email sequence" onClick={() => setChannel("email")} />
-                  <OptionCard selected={channel === "call"} icon={Phone} title="Calls" body="An AI agent phones each lead" onClick={() => setChannel("call")} />
-                  <OptionCard selected={channel === "both"} icon={Layers} title="Both" body="Email and call the same leads" onClick={() => setChannel("both")} />
-                </div>
-              </>
-            ) : null}
+            <p className="sv-set-desc" style={{ margin: 0 }}>How should this campaign reach your leads? Pick one or more.</p>
+            <div className="sv-options" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+              <OptionCard selected={emails} icon={Mail} title="Email" body="Send an email sequence" onClick={() => setChannels({ ...channels, email: !emails })} />
+              <OptionCard selected={calls} icon={Phone} title="Calls" body={calling && !calling.enabled ? "Not available yet" : "An AI agent phones each lead"} disabled={!calling?.enabled} onClick={() => setChannels({ ...channels, call: !calls })} />
+              <OptionCard selected={onLinkedIn} icon={Contact} title="LinkedIn" body={linkedin?.connected ? "Connect and message people" : linkedin && !linkedin.enabled ? "Not available yet" : "Connect your account first"} disabled={!linkedin?.connected} onClick={() => setChannels({ ...channels, linkedin: !onLinkedIn })} />
+            </div>
+            {linkedin?.enabled && !linkedin.connected ? <p className="sv-hint" style={{ margin: 0 }}>To use LinkedIn, <Link to={svPath("settings/linkedin")} style={{ textDecoration: "underline" }}>connect your account</Link>. Your draft is kept.</p> : null}
           </>
         ) : null}
 
         {current === "leads" ? (
           <>
             <div><h2 className="sv-set-title" style={{ fontSize: 18 }}>Select your leads</h2><p className="sv-set-desc">Upload a CSV, or use leads you already saved in your lead library.</p></div>
-            <div className="sv-options">
+            <div className="sv-options" style={onLinkedIn && !emails && !calls ? { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" } : undefined}>
               <OptionCard selected={leadMode === "upload"} icon={Upload} title="Upload your own" body="Upload a CSV file of leads" onClick={() => setLeadMode("upload")} />
               <OptionCard selected={leadMode === "library"} icon={Library} title="Lead library" body="Pick lists you saved earlier" onClick={() => setLeadMode("library")} disabled={lists.length === 0} />
+              {onLinkedIn && !emails && !calls ? <OptionCard selected={finding} icon={Contact} title="Find on LinkedIn" body="Search by title, place and industry" onClick={() => setLeadMode("find")} /> : null}
             </div>
             {lists.length === 0 ? <p className="sv-hint">Your lead library is empty. Add leads on the <Link to={svPath("leads")} style={{ textDecoration: "underline" }}>Leads page</Link>, or upload a CSV here for this campaign.</p> : null}
             {leadMode === "upload" ? (
@@ -342,7 +355,7 @@ export function NewCampaign() {
                   </div>
                 ) : null}
               </>
-            ) : (
+            ) : leadMode === "library" ? (
               <div style={{ display: "flex", flexDirection: "column" }}>
                 {lists.map((list) => (
                   <label key={list.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderTop: "1px solid var(--ds-border)" }}>
@@ -352,7 +365,8 @@ export function NewCampaign() {
                   </label>
                 ))}
               </div>
-            )}
+            ) : finding ? <p className="sv-hint">You will say who to look for in the LinkedIn step.</p> : <p className="sv-hint">Upload a file or pick a list.</p>}
+            {onLinkedIn && !finding ? <p className="sv-hint" style={{ margin: 0 }}>On LinkedIn, only leads with a profile link (a "LinkedIn URL" column) are reached.</p> : null}
           </>
         ) : null}
 
@@ -411,6 +425,13 @@ export function NewCampaign() {
             <CallScheduleFields value={callSettings} onChange={setCallSettings} />
             <p className="sv-hint">Only call people you are allowed to call. Many places require consent before an automated or AI call, especially to mobile phones.</p>
             <AgentModal open={agentOpen} agent={null} onClose={() => setAgentOpen(false)} onSaved={(saved) => { setAgents((list) => [saved, ...list]); setCallSettings((s) => ({ ...s, agentId: saved.id })); setAgentOpen(false); }} />
+          </>
+        ) : null}
+
+        {current === "linkedin" ? (
+          <>
+            <div><h2 className="sv-set-title" style={{ fontSize: 18 }}>Set up LinkedIn</h2><p className="sv-set-desc">A connection request first, then your messages once they accept. Sent from {linkedin?.account?.name ?? "your account"}.</p></div>
+            <LinkedInStep value={linkedinSettings} onChange={setLinkedinSettings} mustSearch={finding} />
           </>
         ) : null}
 

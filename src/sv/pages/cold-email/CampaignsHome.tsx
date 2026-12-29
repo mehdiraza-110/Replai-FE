@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Calendar, ListFilter, Mail, MoreHorizontal, Pause, Pencil, Phone, Play, Plus, Search, Settings as SettingsIcon, ThumbsUp, Trash2, Users, MessageSquare, ArrowUpDown } from "lucide-react";
+import { Calendar, Contact, ListFilter, Mail, MoreHorizontal, Pause, Pencil, Phone, Play, Plus, Search, Settings as SettingsIcon, ThumbsUp, Trash2, Users, MessageSquare, ArrowUpDown } from "lucide-react";
 import { campaignService } from "../../../services/api";
 import { campaignInsightsApi, type CampaignOverview, type CampaignRow, type CampaignStatus, type DateRange } from "../../api/campaigns";
 import { useSvTitle } from "../../layout/chrome";
 import { svPath } from "../../nav";
 import { Badge, Button, Card, Checkbox, EmptyState, FilterButton, Menu, Modal, PageHeader, StatCard, SkeletonRows } from "../../ui";
 import { CALL_STATUS_LABEL, CALL_STATUS_TONE } from "../calling/CallsTab";
+import { LINKEDIN_STATUS_LABEL, LINKEDIN_STATUS_TONE } from "../linkedin/LinkedInTab";
 import { errorText, formatDate, pctText, STATUS_TONE } from "./shared";
 
 const RANGE_LABEL: Record<DateRange, string> = { all: "All time", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days" };
@@ -167,7 +168,7 @@ export function CampaignsHome() {
                 {rows.map((row) => (
                   <tr key={row.id} className={selected.has(row.id) ? "is-selected" : undefined}>
                     <td><Checkbox checked={selected.has(row.id)} onChange={(next) => setSelected((current) => { const copy = new Set(current); if (next) copy.add(row.id); else copy.delete(row.id); return copy; })} label={`Select ${row.name}`} /></td>
-                    <td><Link to={detailPath(row.id)} className="sv-table-link">{row.name}</Link>{row.callEnabled && row.callStatus ? <div style={{ marginTop: 4 }}><Badge tone={CALL_STATUS_TONE[row.callStatus]} icon={Phone}>{CALL_STATUS_LABEL[row.callStatus]}</Badge></div> : null}</td>
+                    <td><Link to={detailPath(row.id)} className="sv-table-link">{row.name}</Link>{row.callEnabled && row.callStatus ? <div style={{ marginTop: 4 }}><Badge tone={CALL_STATUS_TONE[row.callStatus]} icon={Phone}>{CALL_STATUS_LABEL[row.callStatus]}</Badge></div> : null}{row.linkedinEnabled && row.linkedinStatus ? <div style={{ marginTop: 4 }}><Badge tone={LINKEDIN_STATUS_TONE[row.linkedinStatus]} icon={Contact}>{LINKEDIN_STATUS_LABEL[row.linkedinStatus]}</Badge></div> : null}</td>
                     <td><Badge tone={STATUS_TONE[row.status]}>{row.status}</Badge></td>
                     <td className="is-num">{row.leadsContacted.toLocaleString()}</td>
                     <td className="is-num">{row.replies.toLocaleString()} <span className="sv-hint">| {pctText(row.replyRate)}</span></td>

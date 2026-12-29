@@ -8,6 +8,15 @@ export interface ReleaseNote { version: string; title: string; items: { title: s
 /** Newest first. Add an entry whenever a release ships something people can see; its version must match the VERSION file. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.0.0.2",
+    title: "Call campaigns",
+    items: [
+      { title: "Call your leads from a campaign", detail: "Choose Calls, on its own or with Email, when you create a campaign. An AI agent calls the leads that have a phone number." },
+      { title: "Follow every call", detail: "The Calls tab on a campaign shows each call's status, transcript and summary." },
+      { title: "Set up calling first", detail: "Add your agent and phone number under Settings, Calling." },
+    ],
+  },
+  {
     version: "1.0.0.1",
     title: "Support tickets",
     items: [
