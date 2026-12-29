@@ -301,6 +301,11 @@ export interface AiRampSchedule {
 
 export interface MailerCampaign {
   id: number;
+  emailEnabled?: boolean;
+  callEnabled?: boolean;
+  callStatus?: string | null;
+  /** Set when the campaign was saved but its calls could not start. */
+  callError?: string | null;
   name: string;
   status: "Active" | "Paused" | "Draft" | "Completed";
   mailboxCount: number;
@@ -387,6 +392,9 @@ export interface CampaignLeadsPage {
 /** A saved campaign as the edit screen sees it. */
 export interface CampaignDetail {
   id: number;
+  emailEnabled: boolean;
+  callEnabled: boolean;
+  callStatus: string | null;
   name: string;
   objective: string;
   status: "Active" | "Paused" | "Draft" | "Completed";
@@ -425,6 +433,9 @@ export type CampaignUpdatePayload = Partial<Omit<CampaignCreatePayload, "leads" 
 
 export interface CampaignCreatePayload {
   name: string;
+  /** Omitted means email only. */
+  channels?: { email: boolean; call: boolean };
+  call?: { agentId: number | null; days: number[]; windowStart: string; windowEnd: string; timezone: string; maxAttempts: number };
   objective?: string;
   subject: string;
   body: string;

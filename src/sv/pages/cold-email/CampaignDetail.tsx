@@ -10,11 +10,14 @@ import { useSvTitle } from "../../layout/chrome";
 import { svPath } from "../../nav";
 import { AreaChart } from "../../ui/AreaChart";
 import { Badge, type BadgeTone, Button, Card, Checkbox, EmptyState, Field, Menu, Modal, Select, Skeleton, SkeletonCard, SkeletonRows } from "../../ui";
+import { CALL_STATUS_LABEL, CALL_STATUS_TONE, CallsTab } from "../calling/CallsTab";
+import type { CallStatus } from "../../api/calling";
 import { DAYS, errorText, MERGE_VARIABLES, pctText, STATUS_TONE } from "./shared";
 
-type Tab = "analytics" | "leads" | "sequences" | "options";
+type Tab = "analytics" | "calls" | "leads" | "sequences" | "options";
 const TABS: Array<{ id: Tab; label: string; icon: typeof TrendingUp }> = [
   { id: "analytics", label: "Analytics", icon: TrendingUp },
+  { id: "calls", label: "Calls", icon: Phone },
   { id: "leads", label: "Leads", icon: Users },
   { id: "sequences", label: "Sequences", icon: Mail },
   { id: "options", label: "Options", icon: SettingsIcon },
@@ -503,7 +506,6 @@ export function CampaignDetail() {
   const { id: rawId } = useParams();
   const id = Number(rawId);
   const [params, setParams] = useSearchParams();
-  const tab = (TABS.find((t) => t.id === params.get("tab"))?.id ?? "analytics") as Tab;
   const [detail, setDetail] = useState<CampaignDetailType | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -545,20 +547,23 @@ export function CampaignDetail() {
     );
   }
   const running = detail.status === "Active";
+  const tabs = TABS.filter((t) => (t.id === "calls" ? detail.callEnabled : t.id === "leads" || detail.emailEnabled));
+  const tab: Tab = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
 
   return (
     <div className="sv-page">
       <div className="sv-page-head" style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <h1 className="sv-h1">{detail.name}</h1>
-          <Badge tone={STATUS_TONE[detail.status]}>{detail.status}</Badge>
+          {detail.emailEnabled ? <Badge tone={STATUS_TONE[detail.status]}>{detail.callEnabled ? `Email: ${detail.status}` : detail.status}</Badge> : null}
+          {detail.callEnabled && detail.callStatus ? <Badge tone={CALL_STATUS_TONE[detail.callStatus as CallStatus]} icon={Phone}>{CALL_STATUS_LABEL[detail.callStatus as CallStatus]}</Badge> : null}
         </div>
         <div className="sv-actions">
-          <Button variant={running ? "primary" : "default"} icon={running ? Pause : Play} disabled={busy} onClick={() => void toggle()}>{running ? "Pause campaign" : detail.status === "Draft" ? "Launch campaign" : "Resume campaign"}</Button>
+          {detail.emailEnabled ? <Button variant={running ? "primary" : "default"} icon={running ? Pause : Play} disabled={busy} onClick={() => void toggle()}>{detail.callEnabled ? (running ? "Pause emails" : "Resume emails") : running ? "Pause campaign" : detail.status === "Draft" ? "Launch campaign" : "Resume campaign"}</Button> : null}
         </div>
       </div>
       <nav className="sv-tabs" aria-label="Campaign sections" style={{ marginBottom: 20 }}>
-        {TABS.map((item) => (
+        {tabs.map((item) => (
           <button key={item.id} type="button" className={`sv-tab${tab === item.id ? " is-active" : ""}`} aria-current={tab === item.id ? "page" : undefined} onClick={() => setParams({ tab: item.id }, { replace: true })}>
             <item.icon className="sv-icon" aria-hidden /> {item.label}
           </button>
@@ -567,11 +572,12 @@ export function CampaignDetail() {
       {error ? <p className="sv-banner is-error" role="alert" style={{ marginBottom: 16 }}>{error}</p> : null}
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         {tab === "analytics" ? <AnalyticsTab id={id} /> : null}
+        {tab === "calls" ? <CallsTab id={id} onChanged={() => setVersion((v) => v + 1)} /> : null}
         {tab === "leads" ? <LeadsTab id={id} onChanged={() => setVersion((v) => v + 1)} /> : null}
         {tab === "sequences" ? <SequencesTab key={detail.id} detail={detail} onSaved={() => setVersion((v) => v + 1)} /> : null}
         {tab === "options" ? <OptionsTab key={detail.id} detail={detail} onSaved={() => setVersion((v) => v + 1)} /> : null}
       </div>
-      <p className="sv-hint" style={{ marginTop: 24, display: "flex", gap: 6, alignItems: "center" }}><Lightbulb className="sv-icon" aria-hidden /> Replies to this campaign land in the AI SDR Inbox, where the AI SDR handles them.</p>
+      <p className="sv-hint" style={{ marginTop: 24, display: "flex", gap: 6, alignItems: "center" }}><Lightbulb className="sv-icon" aria-hidden /> {detail.emailEnabled ? "Replies to this campaign land in the AI SDR Inbox, where the AI SDR handles them." : "Call results appear here within about a minute of each call ending."}</p>
     </div>
   );
 }

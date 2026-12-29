@@ -1,4 +1,5 @@
 import {
+  PhoneCall,
   Bell,
   BookText,
   GraduationCap,
@@ -169,6 +170,7 @@ export const settingsNav: SettingsGroup[] = [
       { to: "settings/workspace-snapshots", label: "Workspace Snapshots", icon: Layers },
       { to: "settings/billing", label: "Billing", icon: CreditCard, keywords: "plan usage limits domains inboxes" },
       { to: "settings/scheduling", label: "Scheduling", icon: CalendarCog, keywords: "meeting types" },
+      { to: "settings/calling", label: "Calling", icon: PhoneCall, keywords: "phone numbers call agents twilio voice" },
       { to: "settings/blocklist", label: "Cold Email Blocklist", icon: UserMinus, keywords: "unsubscribe suppress" },
       { to: "settings/email-templates", label: "Email Templates", icon: FileText },
       { to: "settings/sharing", label: "Sharing", icon: MessageSquareText },
