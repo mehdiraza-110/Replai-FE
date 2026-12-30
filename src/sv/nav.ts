@@ -47,6 +47,7 @@ import {
   TrendingUp,
   User,
   UserMinus,
+  UserPlus,
   Users,
   Video,
 } from "lucide-react";
@@ -86,6 +87,8 @@ export const mainNav: NavGroup[] = [
       { to: "cold-email-campaign-agent", label: "Cold Email Agent", icon: Mail },
       { to: "ai-sdr", label: "AI SDR Inbox", icon: Inbox },
       { to: "replier", label: "Replier", icon: Reply, match: "replier" },
+      { to: "calling", label: "Calling", icon: PhoneCall },
+      { to: "linkedin", label: "LinkedIn", icon: UserPlus },
     ],
   },
   {
