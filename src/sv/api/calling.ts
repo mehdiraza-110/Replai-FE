@@ -57,6 +57,27 @@ export interface CallRow {
   nextAttemptAt: string | null;
 }
 
+export interface CallingCampaign {
+  id: number;
+  name: string;
+  email: boolean;
+  status: string;
+  callEnabled: boolean;
+  callStatus: CallStatus | null;
+  callError: string | null;
+  agentId: number | null;
+  schedule: { days: number[]; window_start: string; window_end: string; timezone: string; max_attempts: number } | null;
+  leads: number;
+  leadsWithPhone: number;
+  called: number;
+  answered: number;
+}
+
+export interface CallingOverview {
+  totals: { calls: number; leadsCalled: number; answered: number; noAnswer: number; waiting: number; seconds: number };
+  campaigns: CallingCampaign[];
+}
+
 export interface CallDetail {
   outcome: string | null;
   durationSeconds: number | null;
@@ -84,6 +105,8 @@ export const callingApi = {
   status: () => data(apiRequest<CallingStatus>("/api/v1/calling/status")),
   addPhone: (body: { number: string; label: string; accountSid: string; authToken: string }) => data(apiRequest<CallingStatus>("/api/v1/calling/phones", send("POST", body))),
   removePhone: (id: number) => data(apiRequest<CallingStatus>(`/api/v1/calling/phones/${id}`, send("DELETE"))),
+  overview: () => data(apiRequest<CallingOverview>("/api/v1/calling/overview")),
+  saveCampaign: (campaignId: number, body: CallSettings) => data(apiRequest<CallingOverview>(`/api/v1/calling/campaigns/${campaignId}`, send("PUT", body))),
   agents: () => data(apiRequest<CallAgent[]>("/api/v1/calling/agents")),
   createAgent: (body: CallAgentInput) => data(apiRequest<CallAgent>("/api/v1/calling/agents", send("POST", body))),
   updateAgent: (id: number, body: CallAgentInput) => data(apiRequest<CallAgent>(`/api/v1/calling/agents/${id}`, send("PATCH", body))),

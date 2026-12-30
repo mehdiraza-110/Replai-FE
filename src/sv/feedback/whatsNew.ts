@@ -8,6 +8,15 @@ export interface ReleaseNote { version: string; title: string; items: { title: s
 /** Newest first. Add an entry whenever a release ships something people can see; its version must match the VERSION file. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.0.0.4",
+    title: "Run calls from the Calling page",
+    items: [
+      { title: "Start calls on any campaign", detail: "Pick a campaign, including one already sending email, choose the agent and hours, and start, pause or stop calls." },
+      { title: "Edit agent prompts", detail: "Read and change what each AI agent says." },
+      { title: "Call totals", detail: "Calls made, answered and talk time across your campaigns." },
+    ],
+  },
+  {
     version: "1.0.0.3",
     title: "Calling and LinkedIn in the sidebar",
     items: [{ title: "Open Calling and LinkedIn under Outreach", detail: "Set up your call numbers and agents, and your LinkedIn account, without going through Settings." }],
