@@ -17,7 +17,8 @@ export function AgentModal({ open, agent, onClose, onSaved }: { open: boolean; a
   }, [open, agent]);
 
   const set = (key: keyof CallAgentInput) => (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value }));
-  const complete = form.name.trim() && form.companyName.trim() && form.industry.trim() && form.prompt.trim().length >= 20;
+  // Existing agents may have no company or industry; a new one needs both.
+  const complete = form.name.trim() && (agent || (form.companyName.trim() && form.industry.trim())) && form.prompt.trim().length >= 20;
 
   async function save() {
     setBusy(true);
@@ -42,11 +43,11 @@ export function AgentModal({ open, agent, onClose, onSaved }: { open: boolean; a
           <Field label="Your industry" htmlFor="agent-industry"><input id="agent-industry" className="sv-input" value={form.industry} maxLength={200} onChange={set("industry")} /></Field>
         </div>
         <Field label="Opening line" htmlFor="agent-opening"><input id="agent-opening" className="sv-input" placeholder="Hi, this is Sam calling from Acme." value={form.openingMessage} maxLength={300} onChange={set("openingMessage")} /></Field>
-        <Field label="Call instructions" htmlFor="agent-prompt">
-          <textarea id="agent-prompt" className="sv-input" rows={9} style={{ height: "auto", padding: 10, resize: "vertical" }} maxLength={20000} value={form.prompt} onChange={set("prompt")}
+        <Field label="Prompt (call instructions)" htmlFor="agent-prompt">
+          <textarea id="agent-prompt" className="sv-input" rows={16} style={{ height: "auto", padding: 10, resize: "vertical" }} maxLength={20000} value={form.prompt} onChange={set("prompt")}
             placeholder="Who you are calling, why, what to ask, how to handle objections, and what counts as a good outcome." />
         </Field>
-        <p className="sv-hint" style={{ margin: 0 }}>Use {"{{lead.first_name}}"} to greet each person by name.</p>
+        <p className="sv-hint" style={{ margin: 0 }}>Use {"{{lead.first_name}}"} to greet each person by name.{agent ? " Saved changes apply to every campaign that uses this agent, from the next call." : ""}</p>
       </div>
     </Modal>
   );
