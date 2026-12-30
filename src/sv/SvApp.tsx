@@ -214,6 +214,8 @@ function AppRoutes() {
         <Route path="workflows" element={<Workflows />} />
         <Route path="workflows/:id" element={<WorkflowEditor />} />
         <Route path="ai-keys" element={<AIKeys />} />
+        <Route path="calling" element={<CallingSettings />} />
+        <Route path="linkedin" element={<LinkedInSettingsPage />} />
         <Route path="integrations" element={<Integrations />} />
         <Route path="events" element={<EventLogs />} />
         {/* Platform pages: super admins only. */}
